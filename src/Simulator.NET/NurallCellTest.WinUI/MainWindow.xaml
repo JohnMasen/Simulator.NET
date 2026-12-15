@@ -25,5 +25,6 @@
         </StackPanel>
         
         <sp:WinUIPlot Grid.Row="1" x:Name="WinUIPlot1"/>
+        <Frame x:Name="Frame1"/>
     </Grid>
 </Window>
