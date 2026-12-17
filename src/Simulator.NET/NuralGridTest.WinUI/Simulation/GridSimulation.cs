@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Drawing;
 using NuralGridTest.Core;
 using NuralGridTest.Core.CellGrowthRules;
@@ -20,12 +21,13 @@ public sealed record GridSimulationSettings(
 
 public sealed class GridSimulation
 {
-    public const int MaximumDimension = 100;
-    public const int MaximumCellCount = 300;
+    public const int MaximumDimension = 500;
+    public const int MaximumCellCount = MaximumDimension * MaximumDimension / 10;
+    public const int MaximumTopN = 300;
     public const int MaximumGrowthEnergy = 1000;
 
     private Cell[] cells = [];
-    private Dictionary<int, CellGrowth> growths = [];
+    private Dictionary<int, IEnumerable<(ICellGrowthRule rule, float weight)>?> growthRules = [];
     private Dictionary<int, CellProfile> profiles = [];
     private (Point Position, float[] Weights, CellProfile Profile)[] initialCells = [];
     private CellGrid? grid;
@@ -33,14 +35,12 @@ public sealed class GridSimulation
     public GridSimulationSettings? Settings { get; private set; }
     public CellGrid Grid => grid ?? throw new InvalidOperationException("Initialize the grid before accessing it.");
     public IReadOnlyList<Cell> Cells => cells;
-    public IReadOnlyDictionary<int, CellGrowth> Growths => growths;
     public IReadOnlyDictionary<int, CellProfile> Profiles => profiles;
-    public int Steps { get; private set; }
-    public bool CanStep => growths.Values.Any(item => item.Status != GrowthStatusEnum.Stopped);
-    public int ActiveCellCount => growths.Values.Count(item => item.Status != GrowthStatusEnum.Stopped);
     public int ConnectionCount => cells.Sum(item => item.Inputs.Count);
 
-    internal static void ValidateSettings(GridSimulationSettings settings)
+    internal static int GetMaximumCellCount(int columns, int rows) => Math.Max(1, columns * rows / 10);
+
+    internal static void ValidateSettings(GridSimulationSettings settings, bool enforceCellDensity = true)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentOutOfRangeException.ThrowIfLessThan(settings.Columns, 2);
@@ -48,7 +48,9 @@ public sealed class GridSimulation
         ArgumentOutOfRangeException.ThrowIfLessThan(settings.Rows, 2);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(settings.Rows, MaximumDimension);
         ArgumentOutOfRangeException.ThrowIfLessThan(settings.CellCount, 1);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(settings.CellCount, Math.Min(MaximumCellCount, settings.Columns * settings.Rows));
+        int maximumCells = enforceCellDensity ? GetMaximumCellCount(settings.Columns, settings.Rows)
+            : Math.Min(MaximumCellCount, settings.Columns * settings.Rows);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(settings.CellCount, maximumCells);
         ArgumentOutOfRangeException.ThrowIfLessThan(settings.InputCellCount, 0);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(settings.InputCellCount, settings.Rows);
         ArgumentOutOfRangeException.ThrowIfLessThan(settings.OutputCellCount, 0);
@@ -61,7 +63,7 @@ public sealed class GridSimulation
         ArgumentOutOfRangeException.ThrowIfLessThan(settings.GrowthEnergy, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(settings.GrowthEnergy, MaximumGrowthEnergy);
         ArgumentOutOfRangeException.ThrowIfLessThan(settings.TopN, 1);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(settings.TopN, MaximumCellCount);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(settings.TopN, MaximumTopN);
         ValidateBias(settings.XBias, nameof(settings.XBias));
         ValidateBias(settings.YBias, nameof(settings.YBias));
         ValidateWeight(settings.DirectionWeight, nameof(settings.DirectionWeight));
@@ -112,45 +114,33 @@ public sealed class GridSimulation
         }).ToArray();
         profiles = cells.ToDictionary(cell => cell.ID, cell => initialCells[cell.ID - 1].Profile);
         grid = new CellGrid(settings.Columns, settings.Rows);
-        growths = [];
+        growthRules = [];
         foreach (var cell in cells)
         {
             var profile = profiles[cell.ID];
             profile.AddToGrid(grid, cell);
-            if (profile.Role == CellRole.Input)
+            List<(ICellGrowthRule rule, float weight)>? rules = null;
+            if (profile.Role != CellRole.Input)
             {
-                continue;
+                rules = [];
+                if (settings.DirectionWeight > 0)
+                {
+                    rules.Add((new ScoreByDirection(profile.XBias, profile.YBias), settings.DirectionWeight));
+                }
+                if (settings.DistanceWeight > 0)
+                {
+                    rules.Add((new ScoreByDistance(), settings.DistanceWeight));
+                }
             }
-            List<(ICellGrowthRule rule, float weight)> rules = [];
-            if (settings.DirectionWeight > 0)
-            {
-                rules.Add((new ScoreByDirection(profile.XBias, profile.YBias), settings.DirectionWeight));
-            }
-            if (settings.DistanceWeight > 0)
-            {
-                rules.Add((new DistanceScoreRule(), settings.DistanceWeight));
-            }
-            growths.Add(cell.ID, new CellGrowth(cell, cells, rules, settings.TopN));
+            growthRules.Add(cell.ID, rules);
         }
-        Steps = 0;
     }
 
-    public bool Step()
+    public GrowthResultEnum GrowCells(CellGrid.CellGrowthCallback? onStep = null,
+        Action<ReadOnlyCollection<CellGrowth>>? onInitialized = null)
     {
-        if (Settings is null)
-        {
-            throw new InvalidOperationException("Initialize the grid before stepping it.");
-        }
-        if (!CanStep)
-        {
-            return false;
-        }
-        foreach (var growth in growths.Values)
-        {
-            growth.Step();
-        }
-        Steps++;
-        return true;
+        var settings = Settings ?? throw new InvalidOperationException("Initialize the grid before growing it.");
+        return Grid.GrowCells(growthRules, settings.TopN, null, onStep, onInitialized);
     }
 
     private static float SampleBias(float center)
@@ -172,17 +162,6 @@ public sealed class GridSimulation
         if (!float.IsFinite(weight) || weight < 0f)
         {
             throw new ArgumentOutOfRangeException(parameterName, "Rule weights must be finite and nonnegative.");
-        }
-    }
-
-    // Core's distance rule is internal; reuse its public score transformations without changing Core.
-    private sealed class DistanceScoreRule : ICellGrowthRule
-    {
-        public IEnumerable<CellGrowthData> Execute(Cell currentCell, IEnumerable<Cell> candidates)
-        {
-            var scores = candidates.Select(item => new CellGrowthData(item.ID,
-                Math.Abs(item.Position.X - currentCell.Position.X) + Math.Abs(item.Position.Y - currentCell.Position.Y)));
-            return scores.RMSNorm().ReverseBias();
         }
     }
 }

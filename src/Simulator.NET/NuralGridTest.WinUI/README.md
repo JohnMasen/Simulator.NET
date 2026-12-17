@@ -2,6 +2,24 @@
 
 Run this WinUI project from Visual Studio using the x64 configuration.
 
+## Grid size and cell limit
+
+Grid columns and rows each range from 2 to 500. Input and output node counts
+can each reach 500, subject to the actual row count and total cell count.
+
+The total cell count, including input and output nodes, is limited to one tenth
+of the grid area: `max(1, floor(columns * rows / 10))`. For example, 40 x 30
+allows 120 cells, and 500 x 500 allows 25000. The cell-count input displays the
+current limit and updates whenever either grid dimension changes. If the
+current count exceeds the new limit, it is reduced automatically; increasing
+the grid size preserves the current count. Grids smaller than 10 positions
+still allow one cell. Input/output counts retain their separate placement and
+total-count validation; resizing does not silently change those counts.
+
+New simulations enforce the same limit outside the UI. Existing recordings
+are not resized or truncated, and previously saved denser grids can still be
+loaded for replay and signal simulation.
+
 ## Initial weight matrix
 
 `ModifyWeightMatrix` opens the matrix editor; matrix dimensions and individual
@@ -19,6 +37,32 @@ It randomly chooses a row in the current matrix column, then advances the
 column with wraparound. Replay stores the assigned value instead of drawing
 another random weight. The input-port table shows the receiver's one-based port
 and matrix-column numbers.
+
+## Growth rules and recording
+
+WinUI configures cells and rules, then calls Core's `CellGrid.GrowCells` to run
+growth. Core owns growth-object creation, parallel round scheduling, and stopping;
+WinUI does not create or step growth objects. Recording observes Core's initialization
+and completed-round callbacks, forwarding cancellation through the round callback.
+Single-step, play, reset, and go-to-end operate on recorded frames, not a second
+growth implementation.
+
+Every node has a Core growth object. Input nodes receive no growth rules and are
+stopped from initialization; processing and output nodes receive their configured
+per-node scoring rules. A null or empty rule sequence disables active growth but
+does not exclude the node as a target. Input positions, initial energy, roles and
+appearance are unchanged.
+
+Direction and distance scoring both use Core's rules directly. Distance scoring
+favors nearer candidates using Manhattan distance; WinUI has no separate distance
+scoring implementation.
+
+Recordings select nodes by their initial growth status, not by role. Each frame
+contains changes for exactly the nodes active before that round, including their
+last transition to stopped. Already-stopped inputs add no frame changes; an
+inputs-only experiment has zero growth frames. Frame values are copied, not stored
+as references to live growth objects. Replay, reset and version-1 `.cgrid` archives
+retain the existing initial stopped-input convention and file format.
 
 ## Experiment validity
 
@@ -147,19 +191,19 @@ Every directed connection carries its source's previous energy multiplied by
 that factor, before averaging at the receiver. Port and node energies are
 therefore not necessarily equal when inputs merge. Loops may transmit over
 the same connection on every frame; there is no visited-node or one-use-edge
-restriction. Energy below 0.000001 is zeroed, and playback stops automatically
-when all node, port and output-highlight energy is exhausted. This numerical
+restriction. Energy below 0.000001 is zeroed. In Line highlight mode, playback
+stops automatically when all node, port and output-highlight energy is exhausted. This numerical
 cutoff is independent of 8-bit display brightness; propagation is not truncated
 merely because a weak signal is difficult to display.
 
-When an output receives computed signal energy at or above the cutoff, its
+In Line highlight mode, when an output receives computed signal energy at or above the cutoff, its
 **display energy is set to 100%** in that same frame. Each further reception
 refreshes the flash; frames with no new signal decay it using the configured
 per-frame decay. Playback continues until these highlights finish fading too.
 Output flashes affect node fills, outlines and labels in both logical layouts.
 They never change connection energy or feed back into the averaging calculation,
 so outputs in cycles cannot replenish the network's energy. Selected-node
-details distinguish display energy from propagation energy; Core values and
+details distinguish display intensity from propagation energy; Core values and
 weights remain unchanged. Clear and reinjection reset all output flashes.
 
 The signal window offers grid-position and circular layouts, preserving the
@@ -169,7 +213,29 @@ transparency or blending with the canvas background. Each sRGB color channel is
 decoded to linear light, multiplied by brightness, then encoded back to sRGB.
 This changes actual luminance while keeping the signal's yellow hue.
 
-In `Appearance`, inactive-node **brightness** defaults to 5%, adjustable from 0%
+In `Appearance`, `Display mode` selects **Line highlight** (the default, preserving
+the existing energy-based rendering) or **Node highlight**. The options below
+change with the selected mode; both modes share inactive-node brightness and
+node radius. Switching modes preserves injection, signal frame and propagation
+energy, and each mode's settings are retained for the lifetime of the window.
+
+In **Node highlight**, connections and white path markers are hidden. Injected
+inputs flash at frame zero; any node with propagation energy at or above the
+cutoff flashes to 100% in that frame. Each further energized frame refreshes
+the flash, including retained input energy and repeated signals in loops.
+After the last activation, highlight intensity decreases linearly by
+`1 / fadeFrames` per signal frame, returning exactly to inactive brightness
+after `fadeFrames` frames. `Node fade duration` accepts whole numbers from 1
+to 1000 and defaults to **10 frames**. Fade duration changes apply immediately
+using each node's last activation frame. Fading uses signal frames, not canvas
+redraws or elapsed time: pause freezes it, and step advances it once. Playback
+continues after propagation ends until the visible node highlights finish;
+line mode's output-energy tails do not prolong node-mode playback. Node flashes
+never feed back into energy calculations. Clear and restart reset their history.
+
+In **Line highlight**, `Boost weak signal visibility` and connection width are
+available; node fade duration is shown only in Node highlight. Inactive-node
+**brightness** defaults to 5%, adjustable from 0%
 to 100%. `Boost weak signal visibility` defaults on and maps energy to
 `sqrt(energy)` for drawing only. With it off, relative light intensity is
 proportional to energy. Node brightness is

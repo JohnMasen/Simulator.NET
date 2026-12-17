@@ -18,13 +18,20 @@ namespace NuralGridTest.Core
     /// </summary>
     /// <param name="cell">The cell to grow.</param>
     /// <param name="cells">The cells available as growth targets.</param>
-    /// <param name="rules">The rules used to evaluate potential growth targets.</param>
-    /// <param name="nextCellTopN">The number of candidate cells considered when selecting the next target. value must larger then 0</param>
-    public class CellGrowth(Cell cell, IEnumerable<Cell> cells, IEnumerable<(ICellGrowthRule rule,float weight)> rules, int nextCellTopN = 1)
+    /// <param name="rules">
+    /// The scoring rules and weights used to evaluate potential growth targets.
+    /// Null or an empty sequence creates stopped growth; the cell remains available as a target for other cells.
+    /// Use an explicit random scoring rule to request random growth.
+    /// </param>
+    /// <param name="nextCellTopN">The positive number of highest-scoring candidates considered when selecting the next target.</param>
+    public class CellGrowth(Cell cell, IEnumerable<Cell> cells, IEnumerable<(ICellGrowthRule rule,float weight)>? rules, int nextCellTopN = 1)
     {
-        public GrowthStatusEnum Status { get; private set; } = GrowthStatusEnum.LookingForNextCell;
+        private readonly IEnumerable<(ICellGrowthRule rule, float weight)> growthRules = rules ?? [];
+        public GrowthStatusEnum Status { get; private set; } = rules?.Any() == true
+            ? GrowthStatusEnum.LookingForNextCell : GrowthStatusEnum.Stopped;
         public List<Point> ConnectorPoints { get; } = new List<Point>();
         public int NextCell { get; private set; }
+        public Cell InnerCell => cell;
         IEnumerable<Cell> otherCells = cells.Where(x => x.ID != cell.ID && ! cell.Inputs.Contains(x.ID));
         private bool newGrow = true;
         public void Step()
@@ -32,13 +39,8 @@ namespace NuralGridTest.Core
             switch (Status)
             {
                 case GrowthStatusEnum.LookingForNextCell:
-                    if (otherCells.Any() && cell.GrowthEnergy>0 && (NextCell = findNextCell())!=-1)
+                    if (otherCells.Any() && cell.GrowthEnergy > 0 && (NextCell = findNextCell()) != -1)
                     {
-                        //NextCell = findNextCell();
-                        //if (NextCell==-1)// cannot find valid cell to grow
-                        //{
-                        //    Status = GrowthStatusEnum.Stopped;
-                        //}
                         newGrow = true;
                         Status = GrowthStatusEnum.Growing;
                     }
@@ -139,32 +141,23 @@ namespace NuralGridTest.Core
         private int findNextCell()
         {
             List<CellGrowthData> scores = new List<CellGrowthData>();
-            if (rules != null)
+            var totalWeight = growthRules.Sum(x => x.weight);
+            foreach (var item in growthRules)
             {
-                var totalWeight = rules.Sum(x => x.weight);
-                foreach (var item in rules)
-                {
-                    scores.AddRange(item.rule.Execute(cell, otherCells).MultiplyWeight(item.weight/totalWeight));
-                }
-                if (scores.Count()==0)
-                {
-                    return -1;//no valid cell found
-                }
-                var selectedItems = from item in scores
-                                    group item by item.CellID into g
-                                    select new CellGrowthData(g.Key, g.Sum(x => x.Weight));
-                var topItems = from item in selectedItems
-                               orderby item.Weight descending
-                               select item;
-                var r = Random.Shared.Next(Math.Min(topItems.Count(), nextCellTopN));
-                return topItems.Skip(r).First().CellID;
+                scores.AddRange(item.rule.Execute(cell, otherCells).MultiplyWeight(item.weight / totalWeight));
             }
-            else
+            if (scores.Count == 0)
             {
-                return otherCells.Skip(Random.Shared.Next(otherCells.Count())).First().ID;
-
+                return -1;//no valid cell found
             }
-
+            var selectedItems = from item in scores
+                                group item by item.CellID into g
+                                select new CellGrowthData(g.Key, g.Sum(x => x.Weight));
+            var topItems = (from item in selectedItems
+                           orderby item.Weight descending
+                           select item).Take(nextCellTopN).ToList();
+            var r = Random.Shared.Next(Math.Min(topItems.Count, nextCellTopN));
+            return topItems[r].CellID;
         }
     }
 }

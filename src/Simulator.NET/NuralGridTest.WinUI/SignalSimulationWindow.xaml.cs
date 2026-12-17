@@ -41,7 +41,8 @@ public sealed partial class SignalSimulationWindow : Window
     private void SignalCanvas_Draw(CanvasControl sender, CanvasDrawEventArgs args)
     {
         var style = new SignalDiagramStyle((float)(ViewModel.NodeBaseBrightnessPercent / 100),
-            (float)ViewModel.ConnectionWidth, (float)ViewModel.PointRadius, ViewModel.BoostWeakSignals);
+            (float)ViewModel.ConnectionWidth, (float)ViewModel.PointRadius, ViewModel.BoostWeakSignals,
+            ViewModel.UseNodeHighlights, (int)ViewModel.NodeHighlightFadeFrames);
         SimulationRenderer.DrawSignal(args.DrawingSession, CanvasSize(), ViewModel.Simulation, ViewModel.Signals,
             ViewModel.SelectedCell?.Id, ViewModel.UseGridLayout, style);
     }

@@ -16,8 +16,11 @@ public sealed class SignalSimulationViewModel : ObservableObject
     private double pointRadius = 2;
     private double stepsPerSecond = 10;
     private int diagramIndex;
+    private int displayModeIndex;
+    private double nodeHighlightFadeFrames = 10;
     private int renderVersion;
     private string signalError = string.Empty;
+    private string nodeHighlightError = string.Empty;
     private IReadOnlyList<CellPropertyViewModel> selectedProperties = [];
     private IReadOnlyList<CellConnectionViewModel> selectedInputPorts = [];
     private IReadOnlyList<CellConnectionViewModel> selectedOutgoingConnections = [];
@@ -31,8 +34,8 @@ public sealed class SignalSimulationViewModel : ObservableObject
         foreach (var cell in Simulation.Grid.InputCells)
             SignalInputs.Add(new SignalInputViewModel(cell.ID, SignalInputs.Count == 0, outgoingCounts.GetValueOrDefault(cell.ID)));
         InjectSignalCommand = new RelayCommand(InjectSignals, () => SignalInputs.Count > 0);
-        ToggleSignalRunningCommand = new RelayCommand(() => IsRunning = !IsRunning, () => IsRunning || Signals.CanStep);
-        StepSignalCommand = new RelayCommand(AdvanceSignal, () => !IsRunning && Signals.CanStep);
+        ToggleSignalRunningCommand = new RelayCommand(() => IsRunning = !IsRunning, () => IsRunning || CanAdvanceSignal);
+        StepSignalCommand = new RelayCommand(AdvanceSignal, () => !IsRunning && CanAdvanceSignal);
         ClearSignalCommand = new RelayCommand(ClearSignals, () => Signals.HasInjection);
         RefreshSignals();
     }
@@ -87,7 +90,8 @@ public sealed class SignalSimulationViewModel : ObservableObject
         : $"This final network has {SignalInputs.Count} input nodes. Select one or more below; scroll to see all inputs. Numbers are labels only; selected inputs start at 100% visual energy.";
     public string SignalSummary => !Signals.HasInjection ? "No input injected."
         : $"Signal frame {Signals.Frame} | Propagating nodes {Signals.NodeBrightness.Count} | Active ports {Signals.ConnectionBrightness.Count} | Output highlights {Signals.OutputHighlights.Count}"
-        + (IsRunning ? " | Playing" : !Signals.CanStep ? " | Energy exhausted"
+        + (IsRunning ? " | Playing" : !CanAdvanceSignal ? " | Energy exhausted"
+            : UseNodeHighlights && !Signals.HasPropagationEnergy ? " | Node highlights fading"
             : Signals.Frame == 0 ? " | Injected - step or play to transmit" : " | Paused");
     private IEnumerable<int> DownstreamIds => Simulation.Grid.ProcessingCells.Concat(Simulation.Grid.OutputCells).Select(cell => cell.ID);
     private int ReachableDownstreamCount => DownstreamIds.Count(Signals.ReachableNodeIds.Contains);
@@ -118,7 +122,7 @@ public sealed class SignalSimulationViewModel : ObservableObject
     }
     public bool HasPropagationWarning => PropagationWarning.Length > 0;
     public string SelectionSummary => SelectedCell is not { } selected ? "Select a node to inspect its energy, weights and ports."
-        : $"Cell #{selected.Id} | {selected.RoleText} at {selected.PositionText} | Display energy {Signals.GetNodeDisplayBrightness(selected.Id):P4} | Propagation energy {Signals.GetNodeBrightness(selected.Id):P4}";
+        : $"Cell #{selected.Id} | {selected.RoleText} at {selected.PositionText} | Display intensity {GetNodeDisplayIntensity(selected.Id):P4} | Propagation energy {Signals.GetNodeBrightness(selected.Id):P4}";
     public string SignalError
     {
         get => signalError;
@@ -190,6 +194,51 @@ public sealed class SignalSimulationViewModel : ObservableObject
         }
     }
     public bool UseGridLayout => DiagramIndex == 0;
+    public int DisplayModeIndex
+    {
+        get => displayModeIndex;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 0);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 1);
+            if (SetProperty(ref displayModeIndex, value))
+            {
+                OnPropertyChanged(nameof(UseLineHighlights));
+                OnPropertyChanged(nameof(UseNodeHighlights));
+                if (!CanAdvanceSignal) Pause();
+                RefreshSignals();
+            }
+        }
+    }
+    public bool UseLineHighlights => DisplayModeIndex == 0;
+    public bool UseNodeHighlights => DisplayModeIndex == 1;
+    public string NodeHighlightError
+    {
+        get => nodeHighlightError;
+        private set { if (SetProperty(ref nodeHighlightError, value)) OnPropertyChanged(nameof(HasNodeHighlightError)); }
+    }
+    public bool HasNodeHighlightError => NodeHighlightError.Length > 0;
+    public double NodeHighlightFadeFrames
+    {
+        get => nodeHighlightFadeFrames;
+        set
+        {
+            if (!double.IsFinite(value) || value < 1 || value > 1000 || value != Math.Truncate(value))
+            {
+                NodeHighlightError = "Fade duration must be a whole number from 1 to 1000 frames.";
+                OnPropertyChanged();
+                return;
+            }
+            NodeHighlightError = string.Empty;
+            if (SetProperty(ref nodeHighlightFadeFrames, value))
+            {
+                if (!CanAdvanceSignal) Pause();
+                RefreshSignals();
+            }
+        }
+    }
+    private bool CanAdvanceSignal => UseNodeHighlights
+        ? Signals.HasPropagationEnergy || Signals.HasNodeHighlights((int)NodeHighlightFadeFrames) : Signals.CanStep;
     public int RenderVersion { get => renderVersion; private set => SetProperty(ref renderVersion, value); }
 
     public void Tick() { if (IsRunning) AdvanceSignal(); }
@@ -211,8 +260,8 @@ public sealed class SignalSimulationViewModel : ObservableObject
 
     private void AdvanceSignal()
     {
-        Signals.Step(SignalDecayPercent);
-        if (!Signals.CanStep) IsRunning = false;
+        Signals.Step(SignalDecayPercent, UseNodeHighlights ? (int)NodeHighlightFadeFrames : 0);
+        if (!CanAdvanceSignal) IsRunning = false;
         RefreshSignals();
     }
 
@@ -229,7 +278,7 @@ public sealed class SignalSimulationViewModel : ObservableObject
         foreach (var input in SignalInputs) input.Refresh(Signals.GetNodeBrightness(input.CellId));
         SelectedProperties = SelectedCell is not { } selected ? [] :
         [
-            new("Display energy", Signals.GetNodeDisplayBrightness(selected.Id).ToString("P4")),
+            new("Display intensity", GetNodeDisplayIntensity(selected.Id).ToString("P4")),
             new("Propagation energy", Signals.GetNodeBrightness(selected.Id).ToString("P4")),
             new("Visual signal frame", Signals.Frame.ToString()),
             new("Reachable from injected inputs", !Signals.HasInjection ? "Not injected" : Signals.ReachableNodeIds.Contains(selected.Id) ? "Yes" : "No"),
@@ -246,6 +295,9 @@ public sealed class SignalSimulationViewModel : ObservableObject
         InvalidateDrawing();
         NotifyCommands();
     }
+
+    private float GetNodeDisplayIntensity(int id) => UseNodeHighlights
+        ? Signals.GetNodeHighlightBrightness(id, (int)NodeHighlightFadeFrames) : Signals.GetNodeDisplayBrightness(id);
 
     private CellConnectionViewModel WithEnergy(CellConnectionViewModel connection) => connection with
     {

@@ -74,11 +74,22 @@
                     <TabViewItem Header="Appearance" IsClosable="False" AutomationProperties.AutomationId="SignalAppearanceTab">
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel Spacing="12" Padding="0,8,0,0">
-                                <CheckBox Content="Boost weak signal visibility" IsChecked="{x:Bind ViewModel.BoostWeakSignals, Mode=TwoWay}" ToolTipService.ToolTip="Use sqrt(energy) as relative light intensity without changing propagation. Turn off for light intensity proportional to energy. Alpha is always 100%." AutomationProperties.AutomationId="BoostWeakSignalsCheckBox" />
+                                <ComboBox Header="Display mode" SelectedIndex="{x:Bind ViewModel.DisplayModeIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" AutomationProperties.Name="Signal display mode" AutomationProperties.AutomationId="SignalDisplayModeSelector">
+                                    <ComboBoxItem Content="Line highlight" /><ComboBoxItem Content="Node highlight" />
+                                </ComboBox>
+                                <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.UseLineHighlights, Mode=OneWay}">
+                                    <CheckBox Content="Boost weak signal visibility" IsChecked="{x:Bind ViewModel.BoostWeakSignals, Mode=TwoWay}" ToolTipService.ToolTip="Use sqrt(energy) as relative light intensity without changing propagation. Turn off for light intensity proportional to energy. Alpha is always 100%." AutomationProperties.AutomationId="BoostWeakSignalsCheckBox" />
+                                    <Slider Header="Connection width (0.5-12 px)" Minimum="0.5" Maximum="12" StepFrequency="0.5" Value="{x:Bind ViewModel.ConnectionWidth, Mode=TwoWay}" AutomationProperties.AutomationId="SignalConnectionWidthSlider" />
+                                    <TextBlock Text="Line brightness follows energy. A thin white arrow marks each transmitted path until Clear or restart. Boost defaults on: sqrt(energy), otherwise energy." TextWrapping="Wrap" Opacity="0.75" />
+                                </StackPanel>
+                                <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.UseNodeHighlights, Mode=OneWay}">
+                                    <NumberBox Header="Node fade duration (1-1000 frames)" Minimum="1" Maximum="1000" SmallChange="1" LargeChange="10" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.NodeHighlightFadeFrames, Mode=TwoWay}" AutomationProperties.AutomationId="SignalNodeFadeFramesInput" />
+                                    <InfoBar IsOpen="{x:Bind ViewModel.HasNodeHighlightError, Mode=OneWay}" IsClosable="False" Severity="Error" Message="{x:Bind ViewModel.NodeHighlightError, Mode=OneWay}" AutomationProperties.AutomationId="SignalNodeHighlightErrorBar" />
+                                    <TextBlock Text="Each energized node flashes to 100%, then fades linearly to its inactive brightness over the selected number of signal frames (default 10). New activation restarts the flash. Connections are hidden. Pausing also pauses fading; propagation energy is unchanged." TextWrapping="Wrap" Opacity="0.75" />
+                                </StackPanel>
                                 <Slider Header="Inactive node brightness (%)" Minimum="0" Maximum="100" StepFrequency="1" Value="{x:Bind ViewModel.NodeBaseBrightnessPercent, Mode=TwoWay}" AutomationProperties.AutomationId="SignalBaseBrightnessSlider" />
-                                <Slider Header="Connection width (0.5-12 px)" Minimum="0.5" Maximum="12" StepFrequency="0.5" Value="{x:Bind ViewModel.ConnectionWidth, Mode=TwoWay}" AutomationProperties.AutomationId="SignalConnectionWidthSlider" />
                                 <Slider Header="Node radius (1-24 px)" Minimum="1" Maximum="24" StepFrequency="1" Value="{x:Bind ViewModel.PointRadius, Mode=TwoWay}" AutomationProperties.AutomationId="SignalPointRadiusSlider" />
-                                <TextBlock Text="All signal drawing is opaque. Energy changes RGB light intensity, with linear-light scaling and sRGB encoding, not alpha. Boost defaults on: sqrt(energy), otherwise energy. Node brightness = base + (1 - base) x displayed energy; line brightness = displayed energy. Base defaults to 5%. A thin white arrow marks each transmitted path until Clear or restart, independently of energy brightness." TextWrapping="Wrap" Opacity="0.75" />
+                                <TextBlock Text="All signal drawing is opaque. Brightness changes RGB light intensity, with linear-light scaling and sRGB encoding, not alpha. Node brightness = base + (1 - base) x display intensity. Base defaults to 5%." TextWrapping="Wrap" Opacity="0.75" />
                                 <TextBlock Text="Input: square | Processing: circle | Output: triangle. Node fills, selection outlines, labels and signal glow change brightness; white path markers do not." TextWrapping="Wrap" Opacity="0.75" />
                             </StackPanel>
                         </ScrollViewer>

@@ -21,14 +21,14 @@
                 <StackPanel Spacing="8">
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
-                        <NumberBox Header="Columns" Minimum="2" Maximum="100" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.Columns, Mode=TwoWay}" AutomationProperties.AutomationId="ColumnsInput" />
-                        <NumberBox Grid.Column="1" Header="Rows" Minimum="2" Maximum="100" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.Rows, Mode=TwoWay}" AutomationProperties.AutomationId="RowsInput" />
+                        <NumberBox Header="Columns" Minimum="2" Maximum="500" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.Columns, Mode=TwoWay}" AutomationProperties.AutomationId="ColumnsInput" />
+                        <NumberBox Grid.Column="1" Header="Rows" Minimum="2" Maximum="500" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.Rows, Mode=TwoWay}" AutomationProperties.AutomationId="RowsInput" />
                     </Grid>
-                    <NumberBox Header="Total cells including input/output (1-300)" Minimum="1" Maximum="300" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.CellCount, Mode=TwoWay}" AutomationProperties.AutomationId="CellCountInput" />
+                    <NumberBox Header="{x:Bind ViewModel.CellCountHeader, Mode=OneWay}" Minimum="1" Maximum="{x:Bind ViewModel.MaximumCellCount, Mode=OneWay}" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.CellCount, Mode=TwoWay}" AutomationProperties.AutomationId="CellCountInput" />
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
-                        <NumberBox Header="Input nodes" Minimum="0" Maximum="100" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.InputCellCount, Mode=TwoWay}" AutomationProperties.AutomationId="InputCellCountInput" />
-                        <NumberBox Grid.Column="1" Header="Output nodes" Minimum="0" Maximum="100" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.OutputCellCount, Mode=TwoWay}" AutomationProperties.AutomationId="OutputCellCountInput" />
+                        <NumberBox Header="Input nodes" Minimum="0" Maximum="500" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.InputCellCount, Mode=TwoWay}" AutomationProperties.AutomationId="InputCellCountInput" />
+                        <NumberBox Grid.Column="1" Header="Output nodes" Minimum="0" Maximum="500" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.OutputCellCount, Mode=TwoWay}" AutomationProperties.AutomationId="OutputCellCountInput" />
                     </Grid>
                     <NumberBox Header="Initial growth energy per cell" Minimum="1" Maximum="1000" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.GrowthEnergy, Mode=TwoWay}" AutomationProperties.AutomationId="EnergyInput" />
                     <Button Content="ModifyWeightMatrix" Click="ModifyWeightMatrix_Click" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="ModifyWeightMatrixButton" />

@@ -20,42 +20,41 @@ public sealed class CellGrowthDataHelperTests
     }
 
     [TestMethod]
-    [DataRow(1, 2f)]
-    [DataRow(3, -2f)]
-    [DataRow(3, 0f)]
-    public void RMSNorm_EqualWeightsReceiveNeutralScores(int count, float weight)
+    [DataRow(1, 2f, false)]
+    [DataRow(3, -2f, false)]
+    [DataRow(3, 0f, false)]
+    [DataRow(1, 2f, true)]
+    [DataRow(3, -2f, true)]
+    [DataRow(3, 0f, true)]
+    public void RMSNorm_EqualWeightsReceiveNeutralScores(int count, float weight, bool reverse)
     {
         var source = data.Scores(Enumerable.Repeat(weight, count).ToArray());
 
-        var actual = source.RMSNorm().ToArray();
+        var actual = source.RMSNorm(reverse).ToArray();
 
         CollectionAssert.AreEqual(data.Scores(Enumerable.Repeat(0.5f, count).ToArray()), actual);
     }
 
     [TestMethod]
-    public void RMSNorm_EmptySequenceThrows()
+    [DataRow(false)]
+    [DataRow(true)]
+    public void RMSNorm_EmptySequenceThrows(bool reverse)
     {
-        Assert.ThrowsExactly<InvalidOperationException>(() => Array.Empty<CellGrowthData>().RMSNorm().ToArray());
+        Assert.ThrowsExactly<InvalidOperationException>(() => Array.Empty<CellGrowthData>().RMSNorm(reverse).ToArray());
     }
 
     [TestMethod]
-    public void ReverseBias_InvertsScoresWithinUnitRange()
+    [DataRow(2f, 4f, 6f, 1f, 0.5f, 0f)]
+    [DataRow(-6f, -4f, -2f, 1f, 0.5f, 0f)]
+    [DataRow(6f, 2f, 4f, 0f, 1f, 0.5f)]
+    public void RMSNorm_ReverseUsesMinMaxNormalizationWithoutReordering(
+        float first, float second, float third, float expectedFirst, float expectedSecond, float expectedThird)
     {
-        var source = data.Scores(0f, 0.5f, 1f);
+        var source = data.Scores(first, second, third);
 
-        var actual = source.ReverseBias().ToArray();
+        var actual = source.RMSNorm(reverse: true).ToArray();
 
-        CollectionAssert.AreEqual(data.Scores(1f, 0.5f, 0f), actual);
-    }
-
-    [TestMethod]
-    public void ReverseBias_TwiceRestoresOriginalScores()
-    {
-        var source = data.Scores(0f, 0.25f, 0.5f, 1f);
-
-        var actual = source.ReverseBias().ReverseBias().ToArray();
-
-        CollectionAssert.AreEqual(source, actual);
+        CollectionAssert.AreEqual(data.Scores(expectedFirst, expectedSecond, expectedThird), actual);
     }
 
     [TestMethod]
@@ -95,7 +94,7 @@ public sealed class CellGrowthDataHelperTests
         CellGrowthData[][] transformed =
         [
             source.RMSNorm().ToArray(),
-            source.ReverseBias().ToArray(),
+            source.RMSNorm(reverse: true).ToArray(),
             source.DivideWeight(2f).ToArray(),
             source.MultiplyWeight(2f).ToArray()
         ];
@@ -112,7 +111,6 @@ public sealed class CellGrowthDataHelperTests
     {
         CellGrowthData[] source = [];
 
-        Assert.IsEmpty(source.ReverseBias());
         Assert.IsEmpty(source.DivideWeight(2f));
         Assert.IsEmpty(source.MultiplyWeight(2f));
     }

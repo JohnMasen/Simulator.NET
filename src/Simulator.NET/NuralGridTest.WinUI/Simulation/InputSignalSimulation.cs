@@ -14,6 +14,7 @@ public sealed class InputSignalSimulation
     private readonly Dictionary<SignalConnection, float> connectionBrightness = [];
     private readonly HashSet<int> outputIds = [];
     private readonly Dictionary<int, float> outputHighlights = [];
+    private readonly Dictionary<int, int> lastActivationFrames = [];
     private readonly HashSet<int> reachableNodeIds = [];
     private readonly HashSet<int> everEnergizedNodeIds = [];
     private readonly HashSet<SignalConnection> everEnergizedConnections = [];
@@ -27,7 +28,8 @@ public sealed class InputSignalSimulation
     public IReadOnlySet<SignalConnection> EverEnergizedConnections => everEnergizedConnections;
     public int Frame { get; private set; }
     public bool HasInjection => inputValues.Count > 0;
-    public bool CanStep => nodeBrightness.Count > 0 || connectionBrightness.Count > 0 || outputHighlights.Count > 0;
+    public bool HasPropagationEnergy => nodeBrightness.Count > 0 || connectionBrightness.Count > 0;
+    public bool CanStep => HasPropagationEnergy || outputHighlights.Count > 0;
 
     public void Inject(CellGrid grid, IReadOnlyDictionary<int, double> values)
     {
@@ -60,20 +62,25 @@ public sealed class InputSignalSimulation
         incoming = snapshot;
         this.connections = connections.ToArray();
         outputIds.UnionWith(grid.OutputCells.Select(cell => cell.ID));
-        foreach (int id in inputValues.Keys) nodeBrightness[id] = 1;
+        foreach (int id in inputValues.Keys)
+        {
+            nodeBrightness[id] = 1;
+            lastActivationFrames[id] = 0;
+        }
         everEnergizedNodeIds.UnionWith(inputValues.Keys);
 
         // Reachability and history are diagnostics only; neither gates recurrent propagation.
         reachableNodeIds.UnionWith(CellGraph.FindReachableIds(cells.Values, inputValues.Keys));
     }
 
-    public bool Step(double decayPercent)
+    public bool Step(double decayPercent, int nodeHighlightFadeFrames = 0)
     {
         if (!double.IsFinite(decayPercent) || decayPercent < 1 || decayPercent > 100)
         {
             throw new ArgumentOutOfRangeException(nameof(decayPercent), "Brightness decay must be between 1 and 100 percent.");
         }
-        if (!CanStep) return false;
+        ArgumentOutOfRangeException.ThrowIfNegative(nodeHighlightFadeFrames);
+        if (!CanStep && (nodeHighlightFadeFrames == 0 || !HasNodeHighlights(nodeHighlightFadeFrames))) return false;
         float retention = (float)(1 - decayPercent / 100);
         var next = new Dictionary<int, float>();
         foreach (var node in incoming)
@@ -101,7 +108,21 @@ public sealed class InputSignalSimulation
         everEnergizedNodeIds.UnionWith(nodeBrightness.Keys);
         everEnergizedConnections.UnionWith(connectionBrightness.Keys);
         Frame++;
+        foreach (int id in nodeBrightness.Keys) lastActivationFrames[id] = Frame;
         return true;
+    }
+
+    public bool HasNodeHighlights(int fadeFrames)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(fadeFrames, 1);
+        return lastActivationFrames.Values.Any(frame => Frame - frame < fadeFrames);
+    }
+
+    public float GetNodeHighlightBrightness(int id, int fadeFrames)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(fadeFrames, 1);
+        return lastActivationFrames.TryGetValue(id, out int frame)
+            ? Math.Max(0, 1 - (float)(Frame - frame) / fadeFrames) : 0;
     }
 
     public float GetNodeBrightness(int id) => nodeBrightness.TryGetValue(id, out float value) ? value : 0;
@@ -118,6 +139,7 @@ public sealed class InputSignalSimulation
         connectionBrightness.Clear();
         outputIds.Clear();
         outputHighlights.Clear();
+        lastActivationFrames.Clear();
         reachableNodeIds.Clear();
         everEnergizedNodeIds.Clear();
         everEnergizedConnections.Clear();

@@ -2,10 +2,12 @@ using Windows.UI;
 
 namespace NuralGridTest.WinUI.Rendering;
 
-internal readonly record struct SignalDiagramStyle(float NodeBaseBrightness, float ConnectionWidth, float PointRadius, bool BoostWeakSignals)
+internal readonly record struct SignalDiagramStyle(float NodeBaseBrightness, float ConnectionWidth, float PointRadius,
+    bool BoostWeakSignals, bool UseNodeHighlights, int NodeHighlightFadeFrames)
 {
     public float GetSignalBrightness(float energy) => BoostWeakSignals ? MathF.Sqrt(energy) : energy;
-    public float GetNodeBrightness(float energy) => NodeBaseBrightness + (1 - NodeBaseBrightness) * GetSignalBrightness(energy);
+    public float GetNodeBrightness(float energy) => NodeBaseBrightness + (1 - NodeBaseBrightness)
+        * (UseNodeHighlights ? energy : GetSignalBrightness(energy));
 
     public static Color WithBrightness(Color color, float brightness)
         => Color.FromArgb(255, Scale(color.R, brightness), Scale(color.G, brightness), Scale(color.B, brightness));

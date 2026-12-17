@@ -75,7 +75,7 @@ public static class GridArchive
     {
         Require(data.Version == FormatVersion, $"Unsupported cgrid format version {data.Version}.");
         Require(data.Settings is not null && data.Settings.InitialWeights is not null, "Grid settings and initial weights are required.");
-        GridSimulation.ValidateSettings(data.Settings);
+        GridSimulation.ValidateSettings(data.Settings, enforceCellDensity: false);
         var settings = data.Settings;
         Require(double.IsFinite(data.ElapsedMilliseconds) && data.ElapsedMilliseconds >= 0, "Elapsed time must be finite and nonnegative.");
         Require(data.Cells is not null && data.Cells.Length == settings.CellCount, "The cell count does not match the grid settings.");

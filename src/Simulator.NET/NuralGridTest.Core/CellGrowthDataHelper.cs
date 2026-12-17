@@ -8,7 +8,7 @@ namespace NuralGridTest.Core
     {
         extension(IEnumerable<CellGrowthData> datas)
         {
-            public IEnumerable<CellGrowthData> RMSNorm()
+            public IEnumerable<CellGrowthData> RMSNorm(bool reverse=false)
             {
                 var max=datas.MaxBy(x => x.Weight).Weight;
                 var min=datas.MinBy(x => x.Weight).Weight;
@@ -17,15 +17,20 @@ namespace NuralGridTest.Core
                     return from item in datas
                            select new CellGrowthData(item.CellID, 0.5f);
                 }
-                return from item in datas
-                       select new CellGrowthData(item.CellID, (item.Weight-min)/(max-min) );
+                if (reverse)
+                {
+                    return from item in datas
+                           select new CellGrowthData(item.CellID, 1-(item.Weight - min) / (max - min));
+                }
+                else
+                {
+                    return from item in datas
+                           select new CellGrowthData(item.CellID, (item.Weight - min) / (max - min));
+                }
+                
             }
 
-            public IEnumerable<CellGrowthData> ReverseBias()
-            {
-                return from item in datas
-                       select new CellGrowthData(item.CellID, 1.0f - item.Weight);
-            }
+            
 
             public IEnumerable<CellGrowthData> DivideWeight(float divisor)
             {

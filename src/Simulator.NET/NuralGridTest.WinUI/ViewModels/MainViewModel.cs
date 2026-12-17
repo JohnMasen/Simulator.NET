@@ -11,6 +11,7 @@ public sealed class MainViewModel : ObservableObject
     private double columns = 40;
     private double rows = 30;
     private double cellCount = 20;
+    private int maximumCellCount = GridSimulation.GetMaximumCellCount(40, 30);
     private double inputCellCount = 1;
     private double outputCellCount = 1;
     private double growthEnergy = 120;
@@ -39,9 +40,19 @@ public sealed class MainViewModel : ObservableObject
     public ScoringRuleViewModel DirectionRule { get; } = new(ScoringRuleKind.Direction);
     public ScoringRuleViewModel DistanceRule { get; } = new(ScoringRuleKind.Distance);
     public IReadOnlyList<ScoringRuleViewModel> ScoringRules { get; }
-    public double Columns { get => columns; set => SetProperty(ref columns, value); }
-    public double Rows { get => rows; set => SetProperty(ref rows, value); }
+    public double Columns
+    {
+        get => columns;
+        set { if (SetProperty(ref columns, value)) RefreshCellCountLimit(); }
+    }
+    public double Rows
+    {
+        get => rows;
+        set { if (SetProperty(ref rows, value)) RefreshCellCountLimit(); }
+    }
     public double CellCount { get => cellCount; set => SetProperty(ref cellCount, value); }
+    public int MaximumCellCount => maximumCellCount;
+    public string CellCountHeader => $"Total cells including input/output (1-{MaximumCellCount})";
     public double InputCellCount { get => inputCellCount; set => SetProperty(ref inputCellCount, value); }
     public double OutputCellCount { get => outputCellCount; set => SetProperty(ref outputCellCount, value); }
     public double GrowthEnergy { get => growthEnergy; set => SetProperty(ref growthEnergy, value); }
@@ -155,16 +166,28 @@ public sealed class MainViewModel : ObservableObject
         return result;
     }
 
+    private void RefreshCellCountLimit()
+    {
+        if (!double.IsFinite(Columns) || Columns != Math.Truncate(Columns) || Columns < 2 || Columns > GridSimulation.MaximumDimension
+            || !double.IsFinite(Rows) || Rows != Math.Truncate(Rows) || Rows < 2 || Rows > GridSimulation.MaximumDimension)
+        {
+            return;
+        }
+        int maximum = GridSimulation.GetMaximumCellCount((int)Columns, (int)Rows);
+        if (SetProperty(ref maximumCellCount, maximum, nameof(MaximumCellCount))) OnPropertyChanged(nameof(CellCountHeader));
+        if (CellCount > maximum) CellCount = maximum;
+    }
+
     private GridSimulationSettings? CreateSettings()
     {
         ErrorMessage = string.Empty;
         if (!TryInteger(Columns, 2, GridSimulation.MaximumDimension, "Columns", out int columnCount)
             || !TryInteger(Rows, 2, GridSimulation.MaximumDimension, "Rows", out int rowCount)
-            || !TryInteger(CellCount, 1, Math.Min(GridSimulation.MaximumCellCount, columnCount * rowCount), "Cell count", out int count)
+            || !TryInteger(CellCount, 1, GridSimulation.GetMaximumCellCount(columnCount, rowCount), "Cell count", out int count)
             || !TryInteger(InputCellCount, 0, Math.Min(count, rowCount), "Input count", out int inputCount)
             || !TryInteger(OutputCellCount, 0, Math.Min(count, rowCount), "Output count", out int outputCount)
             || !TryInteger(GrowthEnergy, 1, GridSimulation.MaximumGrowthEnergy, "Growth energy", out int energy)
-            || !TryInteger(TopN, 1, GridSimulation.MaximumCellCount, "Top N", out int candidateCount))
+            || !TryInteger(TopN, 1, GridSimulation.MaximumTopN, "Top N", out int candidateCount))
         {
             return null;
         }

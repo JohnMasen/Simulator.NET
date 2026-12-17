@@ -134,17 +134,22 @@ internal static class SimulationRenderer
     {
         if (simulation.Cells.Count == 0 || size.X < 60 || size.Y < 60) return;
         var positions = LogicPositions(size, simulation, useGridLayout);
-        foreach (var connection in signals.EverEnergizedConnections)
+        if (!style.UseNodeHighlights)
         {
-            bool reciprocal = simulation.Cells[connection.SourceId - 1].Inputs.Contains(connection.ReceiverId);
-            float brightness = signals.GetConnectionBrightness(connection.SourceId, connection.ReceiverId, connection.Port);
-            DrawSignalConnection(drawing, positions[connection.SourceId], positions[connection.ReceiverId], style.GetSignalBrightness(brightness),
-                reciprocal ? Math.Min(4f, style.PointRadius / 2) : 0, style.PointRadius, style.ConnectionWidth);
+            foreach (var connection in signals.EverEnergizedConnections)
+            {
+                bool reciprocal = simulation.Cells[connection.SourceId - 1].Inputs.Contains(connection.ReceiverId);
+                float brightness = signals.GetConnectionBrightness(connection.SourceId, connection.ReceiverId, connection.Port);
+                DrawSignalConnection(drawing, positions[connection.SourceId], positions[connection.ReceiverId], style.GetSignalBrightness(brightness),
+                    reciprocal ? Math.Min(4f, style.PointRadius / 2) : 0, style.PointRadius, style.ConnectionWidth);
+            }
         }
         using var format = CreateTextFormat(11);
         foreach (var cell in simulation.Cells)
         {
-            float brightness = style.GetNodeBrightness(signals.GetNodeDisplayBrightness(cell.ID));
+            float brightness = style.GetNodeBrightness(style.UseNodeHighlights
+                ? signals.GetNodeHighlightBrightness(cell.ID, style.NodeHighlightFadeFrames)
+                : signals.GetNodeDisplayBrightness(cell.ID));
             var position = positions[cell.ID];
             DrawNode(drawing, position, style.PointRadius, simulation.Profiles[cell.ID].Role,
                 SignalDiagramStyle.WithBrightness(SignalColor, brightness),

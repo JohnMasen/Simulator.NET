@@ -11,7 +11,7 @@ public sealed class CellGrowthTests
     [TestMethod]
     public void Constructor_StartsLookingWithNoConnectorPoints()
     {
-        var growth = new CellGrowth(data.Origin, data.Cells, []);
+        var growth = new CellGrowth(data.Origin, data.Cells, [(data.Rule((data.RightNear, 1f)), 1f)]);
 
         Assert.AreEqual(GrowthStatusEnum.LookingForNextCell, growth.Status);
         Assert.IsEmpty(growth.ConnectorPoints);
@@ -22,7 +22,7 @@ public sealed class CellGrowthTests
     [TestMethod]
     public void Step_StopsWhenThereAreNoCells()
     {
-        var growth = new CellGrowth(data.Origin, [], []);
+        var growth = new CellGrowth(data.Origin, [], [(data.Rule((data.RightNear, 1f)), 1f)]);
 
         growth.Step();
 
@@ -141,15 +141,27 @@ public sealed class CellGrowthTests
     }
 
     [TestMethod]
-    public void Step_StopsWhenTheRuleCollectionIsEmpty()
+    [DataRow(false)]
+    [DataRow(true)]
+    public void Constructor_WithoutRulesStartsStoppedAndStepsPreserveState(bool nullRules)
     {
-        var growth = new CellGrowth(data.Origin, data.DistanceCandidates, []);
+        data.Origin.Inputs.Add(data.RightNear.ID);
+        data.Origin.InputWeights.Add(0.5f);
+        IEnumerable<(ICellGrowthRule rule, float weight)>? rules = nullRules ? null : [];
+        var growth = new CellGrowth(data.Origin, data.DistanceCandidates, rules);
 
+        Assert.AreEqual(GrowthStatusEnum.Stopped, growth.Status);
+
+        growth.Step();
         growth.Step();
 
         Assert.AreEqual(GrowthStatusEnum.Stopped, growth.Status);
         Assert.IsEmpty(growth.ConnectorPoints);
         Assert.AreEqual(CellTestData.DefaultEnergy, data.Origin.GrowthEnergy);
+        Assert.AreEqual(0, growth.NextCell);
+        Assert.AreEqual(0, data.Origin.Weights.CurrentIndex);
+        CollectionAssert.AreEqual(new[] { data.RightNear.ID }, data.Origin.Inputs);
+        CollectionAssert.AreEqual(new[] { 0.5f }, data.Origin.InputWeights);
     }
 
     [TestMethod]
@@ -165,10 +177,11 @@ public sealed class CellGrowthTests
     }
 
     [TestMethod]
-    public void Step_NullRulesSelectsAnAvailableUnconnectedCell()
+    public void Step_ExplicitRandomRuleSelectsAnAvailableUnconnectedCell()
     {
         data.Origin.Inputs.Add(data.RightNear.ID);
-        var growth = new CellGrowth(data.Origin, [data.Origin, data.RightNear, data.RightMiddle, data.RightFar], null!);
+        var growth = new CellGrowth(data.Origin, [data.Origin, data.RightNear, data.RightMiddle, data.RightFar],
+            [(new ScoreByRandom(), 1f)]);
 
         growth.Step();
 

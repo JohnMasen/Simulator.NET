@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Drawing;
 using NuralGridTest.Core;
@@ -40,22 +41,36 @@ public sealed class SimulationRecording
         var initialCells = simulation.Cells.Select(cell => new RecordedCell(cell.ID, cell.Position,
             cell.Weights.Weights.ToArray(), cell.GrowthEnergy, simulation.Profiles[cell.ID],
             cell.Weights.Columns, cell.Value, cell.NextValue)).ToArray();
-        var growingCells = simulation.Grid.ProcessingCells.Concat(simulation.Grid.OutputCells).ToArray();
         List<IReadOnlyList<RecordedCellChange>> frames = [];
-        while (simulation.CanStep)
+        Dictionary<int, (GrowthStatusEnum Status, int PointCount, int InputCount)> previous = [];
+        simulation.GrowCells(OnStep, OnInitialized);
+        cancellationToken.ThrowIfCancellationRequested();
+        watch.Stop();
+        return new SimulationRecording(simulation.Settings ?? throw new InvalidOperationException("Simulation settings are missing."),
+            initialCells, frames, watch.Elapsed.TotalMilliseconds, simulation.ConnectionCount, SimulationValidity.Evaluate(simulation.Grid));
+
+        void OnInitialized(ReadOnlyCollection<CellGrowth> growths)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var previous = growingCells.Select(cell => (
-                Status: simulation.Growths[cell.ID].Status,
-                PointCount: simulation.Growths[cell.ID].ConnectorPoints.Count,
-                InputCount: cell.Inputs.Count)).ToArray();
-            simulation.Step();
-            List<RecordedCellChange> changes = [];
-            for (int index = 0; index < growingCells.Length; index++)
+            foreach (var growth in growths)
             {
-                var cell = growingCells[index];
-                var growth = simulation.Growths[cell.ID];
-                if (previous[index].Status == GrowthStatusEnum.Stopped)
+                previous.Add(growth.InnerCell.ID, (growth.Status, growth.ConnectorPoints.Count, growth.InnerCell.Inputs.Count));
+            }
+        }
+
+        void OnStep(int step, ref bool cancel, ReadOnlyCollection<CellGrowth> growths)
+        {
+            cancel = cancellationToken.IsCancellationRequested;
+            if (cancel)
+            {
+                return;
+            }
+            List<RecordedCellChange> changes = [];
+            foreach (var growth in growths)
+            {
+                var cell = growth.InnerCell;
+                var before = previous[cell.ID];
+                if (before.Status == GrowthStatusEnum.Stopped)
                 {
                     continue;
                 }
@@ -63,20 +78,18 @@ public sealed class SimulationRecording
                 {
                     throw new InvalidOperationException("Each input must have exactly one recorded weight.");
                 }
-                if (growth.ConnectorPoints.Count - previous[index].PointCount > 1 || cell.Inputs.Count - previous[index].InputCount > 1)
+                if (growth.ConnectorPoints.Count - before.PointCount > 1 || cell.Inputs.Count - before.InputCount > 1)
                 {
                     throw new InvalidOperationException("A growth step added more than one point or input.");
                 }
                 changes.Add(new RecordedCellChange(cell.ID, cell.GrowthEnergy, growth.Status, growth.NextCell,
-                    growth.ConnectorPoints.Count > previous[index].PointCount ? growth.ConnectorPoints[^1] : null,
-                    cell.Inputs.Count > previous[index].InputCount ? cell.Inputs[^1] : null,
-                    cell.Inputs.Count > previous[index].InputCount ? cell.InputWeights[^1] : null,
+                    growth.ConnectorPoints.Count > before.PointCount ? growth.ConnectorPoints[^1] : null,
+                    cell.Inputs.Count > before.InputCount ? cell.Inputs[^1] : null,
+                    cell.Inputs.Count > before.InputCount ? cell.InputWeights[^1] : null,
                     cell.Value, cell.NextValue));
+                previous[cell.ID] = (growth.Status, growth.ConnectorPoints.Count, cell.Inputs.Count);
             }
             frames.Add(changes.AsReadOnly());
         }
-        watch.Stop();
-        return new SimulationRecording(simulation.Settings ?? throw new InvalidOperationException("Simulation settings are missing."),
-            initialCells, frames, watch.Elapsed.TotalMilliseconds, simulation.ConnectionCount, SimulationValidity.Evaluate(simulation.Grid));
     }
 }
