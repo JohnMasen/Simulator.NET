@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="NuralGridTest.WinUI.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:NuralGridTest.WinUI.ViewModels"
+    Title="NuralGridTest - Simulation Runs">
+    <Window.SystemBackdrop>
+        <MicaBackdrop />
+    </Window.SystemBackdrop>
+    <Grid x:Name="Root" Padding="16" ColumnSpacing="16" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="280" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="12" Padding="0,0,8,8">
+                <TextBlock Text="Grid growth" Style="{StaticResource TitleTextBlockStyle}" />
+                <TextBlock Text="Inputs occupy the first column, outputs the last, and processing cells the interior." TextWrapping="Wrap" />
+                <ContentControl IsEnabled="{x:Bind ViewModel.CanConfigure, Mode=OneWay}" HorizontalContentAlignment="Stretch">
+                <StackPanel Spacing="8">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
+                        <NumberBox Header="Columns" Minimum="2" Maximum="100" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.Columns, Mode=TwoWay}" AutomationProperties.AutomationId="ColumnsInput" />
+                        <NumberBox Grid.Column="1" Header="Rows" Minimum="2" Maximum="100" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.Rows, Mode=TwoWay}" AutomationProperties.AutomationId="RowsInput" />
+                    </Grid>
+                    <NumberBox Header="Total cells including input/output (1-300)" Minimum="1" Maximum="300" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.CellCount, Mode=TwoWay}" AutomationProperties.AutomationId="CellCountInput" />
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
+                        <NumberBox Header="Input nodes" Minimum="0" Maximum="100" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.InputCellCount, Mode=TwoWay}" AutomationProperties.AutomationId="InputCellCountInput" />
+                        <NumberBox Grid.Column="1" Header="Output nodes" Minimum="0" Maximum="100" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.OutputCellCount, Mode=TwoWay}" AutomationProperties.AutomationId="OutputCellCountInput" />
+                    </Grid>
+                    <NumberBox Header="Initial growth energy per cell" Minimum="1" Maximum="1000" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.GrowthEnergy, Mode=TwoWay}" AutomationProperties.AutomationId="EnergyInput" />
+                    <Button Content="ModifyWeightMatrix" Click="ModifyWeightMatrix_Click" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="ModifyWeightMatrixButton" />
+                    <TextBlock Text="{x:Bind ViewModel.WeightMatrixSummary, Mode=OneWay}" TextWrapping="Wrap" Opacity="0.75" AutomationProperties.AutomationId="WeightMatrixSummaryText" />
+                    <TextBlock Text="Scoring rules" FontWeight="SemiBold" Margin="0,8,0,0" />
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.ScoringRules}" AutomationProperties.AutomationId="ScoringRuleList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ScoringRuleViewModel">
+                                <Grid ColumnSpacing="8" Padding="0,2">
+                                    <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <CheckBox Content="{x:Bind Name}" IsChecked="{x:Bind IsEnabled, Mode=TwoWay}" AutomationProperties.AutomationId="{x:Bind ToggleAutomationId}" />
+                                        <TextBlock Text="{x:Bind Summary, Mode=OneWay}" FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="..." VerticalAlignment="Center" Click="ConfigureRule_Click" ToolTipService.ToolTip="{x:Bind ConfigureLabel}" AutomationProperties.Name="{x:Bind ConfigureLabel}" AutomationProperties.AutomationId="{x:Bind ConfigureAutomationId}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <NumberBox Header="Choose among top N targets" Minimum="1" Maximum="300" Value="{x:Bind ViewModel.TopN, Mode=TwoWay}" />
+                </StackPanel>
+                </ContentControl>
+                <Button Content="Run full simulation" Command="{x:Bind ViewModel.RunSimulationCommand}" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="RunSimulationButton" />
+                <CheckBox Content="Generate Until Valid" IsChecked="{x:Bind ViewModel.GenerateUntilValid, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.CanConfigure, Mode=OneWay}" AutomationProperties.AutomationId="GenerateUntilValidCheckBox" />
+                <NumberBox Header="Maximum retries (0-1000)" Minimum="0" Maximum="1000" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.MaximumRetries, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.CanConfigureRetries, Mode=OneWay}" AutomationProperties.AutomationId="MaximumRetriesInput" />
+                <TextBlock Text="Retries are additional attempts after the first. Generate Until Valid stops at the first valid network and adds only that result to the list." TextWrapping="Wrap" Opacity="0.75" />
+                <Button Content="Cancel running simulation" Command="{x:Bind ViewModel.CancelCommand}" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="CancelSimulationButton" />
+                <TextBlock Text="Each run creates a new random layout. Inputs do not grow. Processing and output cells grow until all are stopped. Only enabled scoring rules participate." TextWrapping="Wrap" Opacity="0.75" />
+                <TextBlock Text="Each processing cell gets fixed individual X/Y biases centered on the direction settings. Outputs have X bias 0 (no rightward preference). Replay preserves the original biases." TextWrapping="Wrap" Opacity="0.75" />
+                <TextBlock Text="Double-click a completed result to replay its recorded growth. Elapsed time includes initialization and trace recording, but excludes drawing." TextWrapping="Wrap" Opacity="0.75" />
+                <TextBlock Text="An experiment is valid when every input is referenced and every output is reachable from at least one input through completed logical connections. Single-run mode retains invalid results for inspection; Generate Until Valid discards invalid attempts." TextWrapping="Wrap" Opacity="0.75" />
+            </StackPanel>
+        </ScrollViewer>
+        <Grid Grid.Column="1" RowSpacing="10">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <TextBlock Text="Simulation results" Style="{StaticResource TitleTextBlockStyle}" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <Button Content="Load grid" Click="LoadGrid_Click" IsEnabled="{x:Bind ViewModel.CanConfigure, Mode=OneWay}" AutomationProperties.AutomationId="LoadGridButton" />
+                    <Button Content="Clear results" Command="{x:Bind ViewModel.ClearResultsCommand}" AutomationProperties.AutomationId="ClearResultsButton" />
+                </StackPanel>
+            </Grid>
+            <StackPanel Grid.Row="1" Spacing="8">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                    <ProgressRing IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" Width="20" Height="20" />
+                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.AutomationId="RunStatusText" />
+                </Grid>
+                <InfoBar IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}" Severity="Error" IsClosable="False" Title="Operation error" Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" AutomationProperties.AutomationId="ValidationInfo" />
+            </StackPanel>
+            <ListView Grid.Row="2" ItemsSource="{x:Bind ViewModel.Results}" SelectionMode="Single" AutomationProperties.AutomationId="SimulationResultsList">
+                <ListView.Header>
+                    <Grid Padding="12,4" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="120" /><ColumnDefinition Width="100" /><ColumnDefinition Width="90" /><ColumnDefinition Width="55" /><ColumnDefinition Width="75" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                        <TextBlock Text="Simulation" /><TextBlock Grid.Column="1" Text="Elapsed (ms)" /><TextBlock Grid.Column="2" Text="Connections" /><TextBlock Grid.Column="3" Text="Steps" /><TextBlock Grid.Column="4" Text="Validity" /><TextBlock Grid.Column="5" Text="Configuration" />
+                    </Grid>
+                </ListView.Header>
+                <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /></Style></ListView.ItemContainerStyle>
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SimulationResultViewModel">
+                        <Grid ColumnSpacing="8" RowSpacing="6" DoubleTapped="Result_DoubleTapped" Padding="0,8">
+                            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="120" /><ColumnDefinition Width="100" /><ColumnDefinition Width="90" /><ColumnDefinition Width="55" /><ColumnDefinition Width="75" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                            <TextBlock Text="{x:Bind Name}" /><TextBlock Grid.Column="1" Text="{x:Bind Elapsed}" /><TextBlock Grid.Column="2" Text="{x:Bind Connections}" /><TextBlock Grid.Column="3" Text="{x:Bind Steps}" /><TextBlock Grid.Column="4" Text="{x:Bind ValidityText}" ToolTipService.ToolTip="{x:Bind ValidityDetails}" AutomationProperties.Name="{x:Bind ValidityDetails}" /><TextBlock Grid.Column="5" Text="{x:Bind Configuration}" TextWrapping="Wrap" />
+                            <StackPanel Grid.Row="1" Grid.ColumnSpan="6" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                                <Button Content="Replay" Padding="6,4" Click="Replay_Click" AutomationProperties.AutomationId="ReplayResultButton" />
+                                <Button Content="Signals" Padding="6,4" Click="Signal_Click" AutomationProperties.AutomationId="SignalResultButton" />
+                                <Button Content="Save" Padding="6,4" Click="SaveGrid_Click" AutomationProperties.AutomationId="SaveGridButton" />
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+        </Grid>
+    </Grid>
+</Window>

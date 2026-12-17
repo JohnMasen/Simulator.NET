@@ -1,0 +1,3 @@
+后续要改成表的方式，cells，cellconnections,cellgrowth,cellgrowthpoints表。
+这样可以并发处理，一次生长所有的cell
+GPU处理需要一个随机数表，这个表需要预先准备好。
