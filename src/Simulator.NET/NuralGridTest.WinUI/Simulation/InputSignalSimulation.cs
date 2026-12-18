@@ -1,4 +1,5 @@
 using NuralGridTest.Core;
+using NuralGridTest.Core.CellActivators;
 
 namespace NuralGridTest.WinUI.Simulation;
 
@@ -8,8 +9,8 @@ public sealed class InputSignalSimulation
 {
     public const float MinimumEnergy = 0.000001f;
     private Dictionary<int, double> inputValues = [];
-    private Dictionary<int, int[]> incoming = [];
-    private SignalConnection[] connections = [];
+    private SignalNetworkSimulation? simulation;
+    private HashSet<int> inputIds = [];
     private readonly Dictionary<int, float> nodeBrightness = [];
     private readonly Dictionary<SignalConnection, float> connectionBrightness = [];
     private readonly HashSet<int> outputIds = [];
@@ -28,88 +29,66 @@ public sealed class InputSignalSimulation
     public IReadOnlySet<SignalConnection> EverEnergizedConnections => everEnergizedConnections;
     public int Frame { get; private set; }
     public bool HasInjection => inputValues.Count > 0;
-    public bool HasPropagationEnergy => nodeBrightness.Count > 0 || connectionBrightness.Count > 0;
-    public bool CanStep => HasPropagationEnergy || outputHighlights.Count > 0;
+    public bool HasPropagationEnergy => simulation?.CanStep == true;
+    public bool CanStep => HasPropagationEnergy;
 
-    public void Inject(CellGrid grid, IReadOnlyDictionary<int, double> values)
+    public void Inject(CellGrid grid, IReadOnlyDictionary<int, double> values, int durationFrames, TimedCellActivator activator)
     {
-        ArgumentNullException.ThrowIfNull(grid);
-        ArgumentNullException.ThrowIfNull(values);
-        if (values.Count == 0) throw new ArgumentException("Select at least one input node.", nameof(values));
-        var inputs = grid.InputCells.Select(cell => cell.ID).ToHashSet();
-        if (values.Any(item => !inputs.Contains(item.Key) || !double.IsFinite(item.Value)))
-        {
-            throw new ArgumentException("Only existing input nodes with finite numeric values can be injected.", nameof(values));
-        }
-        var cells = grid.InputCells.Concat(grid.ProcessingCells).Concat(grid.OutputCells).ToDictionary(cell => cell.ID);
-        var connections = new List<SignalConnection>();
-        foreach (var receiver in cells.Values)
-        {
-            for (int port = 0; port < receiver.Inputs.Count; port++)
-            {
-                int source = receiver.Inputs[port];
-                if (!cells.ContainsKey(source))
-                {
-                    throw new ArgumentException($"Cell #{receiver.ID} references missing cell #{source}.", nameof(grid));
-                }
-                connections.Add(new SignalConnection(source, receiver.ID, port + 1));
-            }
-        }
-        var snapshot = cells.ToDictionary(item => item.Key, item => item.Value.Inputs.ToArray());
-        var injectedValues = values.ToDictionary(item => item.Key, item => item.Value);
+        var next = new SignalNetworkSimulation(grid, values, durationFrames, activator);
+        var cells = grid.InputCells.Concat(grid.ProcessingCells).Concat(grid.OutputCells).ToArray();
+        var nextInputIds = grid.InputCells.Select(cell => cell.ID).ToHashSet();
+        var reachable = CellGraph.FindReachableIds(cells, values.Keys, nextInputIds);
         Clear();
-        inputValues = injectedValues;
-        incoming = snapshot;
-        this.connections = connections.ToArray();
+        simulation = next;
+        inputValues = values.ToDictionary(item => item.Key, item => item.Value);
+        inputIds = nextInputIds;
         outputIds.UnionWith(grid.OutputCells.Select(cell => cell.ID));
-        foreach (int id in inputValues.Keys)
-        {
-            nodeBrightness[id] = 1;
-            lastActivationFrames[id] = 0;
-        }
-        everEnergizedNodeIds.UnionWith(inputValues.Keys);
-
-        // Reachability and history are diagnostics only; neither gates recurrent propagation.
-        reachableNodeIds.UnionWith(CellGraph.FindReachableIds(cells.Values, inputValues.Keys));
+        reachableNodeIds.UnionWith(reachable);
+        UpdateNodes();
     }
 
-    public bool Step(double decayPercent, int nodeHighlightFadeFrames = 0)
+    public bool Step(int nodeHighlightFadeFrames = 0)
     {
-        if (!double.IsFinite(decayPercent) || decayPercent < 1 || decayPercent > 100)
-        {
-            throw new ArgumentOutOfRangeException(nameof(decayPercent), "Brightness decay must be between 1 and 100 percent.");
-        }
         ArgumentOutOfRangeException.ThrowIfNegative(nodeHighlightFadeFrames);
-        if (!CanStep && (nodeHighlightFadeFrames == 0 || !HasNodeHighlights(nodeHighlightFadeFrames))) return false;
-        float retention = (float)(1 - decayPercent / 100);
-        var next = new Dictionary<int, float>();
-        foreach (var node in incoming)
+        if (simulation is null || (!CanStep && (nodeHighlightFadeFrames == 0 || !HasNodeHighlights(nodeHighlightFadeFrames))))
+            return false;
+        if (Frame == int.MaxValue)
+            throw new InvalidOperationException("The maximum signal frame count has been reached.");
+        var nextConnections = new Dictionary<SignalConnection, float>();
+        if (simulation.CanStep)
         {
-            float energy = node.Value.Length == 0 ? GetNodeBrightness(node.Key)
-                : node.Value.Sum(GetNodeBrightness) / node.Value.Length;
-            energy *= retention;
-            if (energy >= MinimumEnergy) next[node.Key] = energy;
+            foreach (var edge in simulation.Connections)
+            {
+                if (inputIds.Contains(edge.ReceiverId)) continue;
+                double signal = (double)simulation.Outputs[edge.SourceId] * edge.Weight;
+                float brightness = (float)Math.Min(1, Math.Abs(signal));
+                if (brightness >= MinimumEnergy)
+                    nextConnections[new SignalConnection(edge.SourceId, edge.ReceiverId, edge.Port)] = brightness;
+            }
+            simulation.Step();
         }
         connectionBrightness.Clear();
-        foreach (var connection in connections)
-        {
-            float energy = GetNodeBrightness(connection.SourceId) * retention;
-            if (energy >= MinimumEnergy) connectionBrightness[connection] = energy;
-        }
-        // Output flashes are display-only so feedback loops cannot amplify propagation energy.
-        foreach (int id in outputIds)
-        {
-            float energy = next.ContainsKey(id) ? 1 : outputHighlights.GetValueOrDefault(id) * retention;
-            if (energy >= MinimumEnergy) outputHighlights[id] = energy;
-            else outputHighlights.Remove(id);
-        }
-        nodeBrightness.Clear();
-        foreach (var item in next) nodeBrightness[item.Key] = item.Value;
-        everEnergizedNodeIds.UnionWith(nodeBrightness.Keys);
+        foreach (var item in nextConnections) connectionBrightness.Add(item.Key, item.Value);
         everEnergizedConnections.UnionWith(connectionBrightness.Keys);
         Frame++;
-        foreach (int id in nodeBrightness.Keys) lastActivationFrames[id] = Frame;
+        UpdateNodes();
         return true;
+    }
+
+    private void UpdateNodes()
+    {
+        nodeBrightness.Clear();
+        outputHighlights.Clear();
+        if (simulation is null) return;
+        foreach (var item in simulation.Outputs)
+        {
+            float brightness = Math.Min(1f, Math.Abs(item.Value));
+            if (brightness < MinimumEnergy) continue;
+            nodeBrightness[item.Key] = brightness;
+            if (outputIds.Contains(item.Key)) outputHighlights[item.Key] = brightness;
+            lastActivationFrames[item.Key] = Frame;
+            everEnergizedNodeIds.Add(item.Key);
+        }
     }
 
     public bool HasNodeHighlights(int fadeFrames)
@@ -126,6 +105,8 @@ public sealed class InputSignalSimulation
     }
 
     public float GetNodeBrightness(int id) => nodeBrightness.TryGetValue(id, out float value) ? value : 0;
+    public float GetNodeValue(int id) => simulation?.Outputs.GetValueOrDefault(id) ?? 0;
+    public TimedCellActivationContext? GetActivationContext(int id) => simulation?.GetActivationContext(id);
     public float GetNodeDisplayBrightness(int id) => outputHighlights.TryGetValue(id, out float value) ? value : GetNodeBrightness(id);
     public float GetConnectionBrightness(int source, int receiver, int port)
         => connectionBrightness.TryGetValue(new SignalConnection(source, receiver, port), out float value) ? value : 0;
@@ -133,8 +114,8 @@ public sealed class InputSignalSimulation
     public void Clear()
     {
         inputValues.Clear();
-        incoming.Clear();
-        connections = [];
+        simulation = null;
+        inputIds.Clear();
         nodeBrightness.Clear();
         connectionBrightness.Clear();
         outputIds.Clear();

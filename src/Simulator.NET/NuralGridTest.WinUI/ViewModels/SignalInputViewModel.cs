@@ -16,7 +16,7 @@ public sealed class SignalInputViewModel(int cellId, bool isSelected, int outgoi
     public string BrightnessAutomationId => $"SignalInputBrightness_{CellId}";
     public bool IsSelected { get => isSelected; set => SetProperty(ref isSelected, value); }
     public double Value { get => value; set => SetProperty(ref this.value, value); }
-    public string BrightnessText => $"Outgoing connections {OutgoingConnectionCount}\nEnergy {brightness:P4}";
+    public string BrightnessText => $"Outgoing connections {OutgoingConnectionCount}\nDisplay intensity {brightness:P4}";
 
     public void Refresh(float value)
     {

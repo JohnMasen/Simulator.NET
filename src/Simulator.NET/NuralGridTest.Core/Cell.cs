@@ -7,7 +7,7 @@ namespace NuralGridTest.Core
         public required int ID { get; init; }
         public required WeightsGrid Weights { get;init; }
         public required Point Position { get; init; }
-
+        public required ICellActivate Activator { get; init; }
         /// <summary>
         /// Gets or sets the energy available for growth.
         /// </summary>
@@ -22,7 +22,24 @@ namespace NuralGridTest.Core
         public float Output { get; private set; }
         public float Value { get; set; }
         public float NextValue { get; set; }
+        private float lastValue;
         
-        
+        public void Step(IEnumerable<Cell> cells)
+        {
+            var inputWeights = Inputs.Zip(InputWeights);
+
+            var valueSumList = from c in cells
+                           join w in inputWeights on c.ID equals w.First
+                               select c.Value*w.Second;
+            float inputSum = valueSumList.Sum();
+            NextValue= Activator.Activate(inputSum, lastValue);
+        }
+
+        public void CommitStep()
+        {
+            lastValue = Value;
+            Value = NextValue;
+        }
+
     }
 }

@@ -141,120 +141,70 @@ calculate signal propagation or activation values during growth, so these
 fields remain at their actual initial zero values. The viewer does not invent
 an evaluation rule or calculate new values during replay.
 
-## Visual input simulation
+## Signal simulation
 
 Use `Signals` on a completed result, or `Signal simulation` in its replay,
-to open the independent signal window. One signal window is retained per
-recording. It always reconstructs the **final growth frame**, even when opened
-from an earlier replay frame. Growth replay and signal simulation have separate
-network instances, selections, settings, timers and frame counters. Rewinding,
-stepping or closing growth replay does not clear or change the signal window.
+to open an independent signal window. One signal window is retained per
+recording. It reconstructs the **final growth frame**, even when opened from an
+earlier replay frame. Growth replay and signal simulation have separate network
+instances, selections, settings, timers and frame counters.
 
-In the signal window's `Inputs` tab, select one or more input nodes, enter finite
-numeric labels, then use `Inject / restart`. The list contains every actual input
-in the recorded final network and reports its count. A single visible scrollbar
-provides access to the whole list; there is no fixed three-item viewport or
-nested input-list scrolling. Each selected input starts at 100%
-visual energy, including zero and negative numeric labels. `Signal step`
-advances one visual frame; `Play signal` uses its own frame-rate control.
-`Clear` removes the signal without changing input selections, entered labels,
-display settings or the final network. Core values and connection weights are
-never changed or used to compute visual energy.
+In `Inputs`, select one or more input nodes, enter finite values within the
+`float` range, configure the activation parameters and input duration, then
+choose `Inject / restart`. The list contains every input in the final network
+and shows its outgoing connection count. Values are actual external signals,
+not labels: zero and negative values are allowed. The duration is a positive
+whole number of frames, default 3. Frame zero holds the selected input values; they are
+used as source outputs for exactly that many signal steps, then removed.
+`Signal step` advances once and `Play signal` uses its own frame-rate control.
+`Clear` removes the signal without changing the selections or settings.
 
-Each input lists its completed **outgoing connection count**. A logical edge
-points from the referenced input to the cell whose input list contains it,
-opposite to physical growth. An input with no outgoing connections cannot
-transmit to any other node. `Inject / restart` seeds frame zero; use step or
-play to advance transmission.
+All processing and output cells use a shared timed activator configuration,
+with separate activation state per cell. Defaults are base voltage -0.2,
+threshold 0.4, peak 1.2, delay 3 frames, enabled high threshold 0.7, rise and
+fall steps 0.5, recovery step 0.1 and over-discharge 0.1. Base voltage must be
+less than threshold, which must not exceed the peak. The optional high
+threshold must lie between threshold and peak; it triggers immediately. Delay
+is a non-negative whole number, steps must be positive, and over-discharge
+must be non-negative. Configurations and input values are validated on restart;
+editing them does not alter a running simulation until the next successful
+restart. Invalid configurations and step failures appear in the error bar;
+a step failure also pauses playback.
 
-After injection, the signal window separately reports directed downstream
-reachability, cumulative nodes actually energized, cumulative active ports,
-and reachable outputs. Downstream counts include processing/output nodes but
-exclude input nodes. Reachability uses the final completed network and selected
-injected sources, ignoring energy; cumulative delivery counts only energy at
-or above the numerical cutoff. Histories reset on clear/reinjection, remain
-available after exhaustion, and never prevent repeated cyclic transmission.
-Warnings identify injected inputs without outgoing connections, downstream
-nodes without any directed path, and reachable nodes that never became
-energized before energy exhausted. A `Valid` experiment guarantees that every
-output is reachable from at least one input, not necessarily from the particular
-subset injected for signal playback, nor that every processing node is reachable.
-Node details also distinguish reachable, ever energized, and current energy. Energy readouts
-use four decimal percentage places so surviving weak signals do not round to zero.
+Updates are synchronous: each processing/output cell receives the weighted sum
+of its sources' **previous-frame outputs** using the recorded connection
+weights. A selected external input overrides the weighted sum at that input;
+unselected inputs contribute zero. A pulse has rising, falling and recovery
+phases; while active or recovering it ignores new input. The triggering step
+enters the rising phase. After the input duration expires, the simulation
+continues while cells remain active or signals still need processing. There is
+no artificial per-frame energy decay or averaging. Directed feedback loops can
+sustain oscillations indefinitely; pause or clear them manually.
 
-Energy decay defaults to 20% per frame and can be set from 1% to 100%. Updates
-are synchronous: each node averages the **previous frame's energy of all its
-completed input ports**, counting dark inputs as zero, then multiplies by
-`1 - decay / 100`. A node with no connected inputs retains its own prior energy
-multiplied by the same factor; this drains the injected source energy.
-Every directed connection carries its source's previous energy multiplied by
-that factor, before averaging at the receiver. Port and node energies are
-therefore not necessarily equal when inputs merge. Loops may transmit over
-the same connection on every frame; there is no visited-node or one-use-edge
-restriction. Energy below 0.000001 is zeroed. In Line highlight mode, playback
-stops automatically when all node, port and output-highlight energy is exhausted. This numerical
-cutoff is independent of 8-bit display brightness; propagation is not truncated
-merely because a weak signal is difficult to display.
+The window reports directed downstream reachability, cumulative energized
+nodes and ports, and reachable outputs. Reachability is structural, not a
+promise of activation. Warnings identify selected inputs without outgoing
+connections, unreachable downstream nodes, and reachable nodes that did not
+produce a visible signal before simulation stopped. These diagnostics reset on
+clear or restart. The details pane includes weights, signal intensities and
+reachability; signal simulation does not modify the recorded growth network.
 
-In Line highlight mode, when an output receives computed signal energy at or above the cutoff, its
-**display energy is set to 100%** in that same frame. Each further reception
-refreshes the flash; frames with no new signal decay it using the configured
-per-frame decay. Playback continues until these highlights finish fading too.
-Output flashes affect node fills, outlines and labels in both logical layouts.
-They never change connection energy or feed back into the averaging calculation,
-so outputs in cycles cannot replenish the network's energy. Selected-node
-details distinguish display intensity from propagation energy; Core values and
-weights remain unchanged. Clear and reinjection reset all output flashes.
+The signal window offers grid-position and circular layouts. Input nodes are
+squares, processing nodes circles and output nodes triangles. The display is
+fully opaque: signal intensity changes RGB brightness, not alpha. Displayed
+intensity uses signal magnitude, clamped to 0–100%; magnitudes below 0.000001
+are omitted from intensity and energized-history displays. This display cutoff
+does not stop or change the signed inputs, weighted sums or activation calculations. The inactive
+node brightness defaults to 5%, node radius to 2 pixels, and connection width
+to 3 pixels. `Boost weak signal visibility` maps the displayed intensity to
+its square root for drawing only. Thin white path markers identify connections
+that have transmitted and remain until clear or restart.
 
-The signal window offers grid-position and circular layouts, preserving the
-input-square, processing-circle and output-triangle shapes. Signal drawing is
-**fully opaque (alpha 255)**. Energy changes RGB light intensity rather than
-transparency or blending with the canvas background. Each sRGB color channel is
-decoded to linear light, multiplied by brightness, then encoded back to sRGB.
-This changes actual luminance while keeping the signal's yellow hue.
-
-In `Appearance`, `Display mode` selects **Line highlight** (the default, preserving
-the existing energy-based rendering) or **Node highlight**. The options below
-change with the selected mode; both modes share inactive-node brightness and
-node radius. Switching modes preserves injection, signal frame and propagation
-energy, and each mode's settings are retained for the lifetime of the window.
-
-In **Node highlight**, connections and white path markers are hidden. Injected
-inputs flash at frame zero; any node with propagation energy at or above the
-cutoff flashes to 100% in that frame. Each further energized frame refreshes
-the flash, including retained input energy and repeated signals in loops.
-After the last activation, highlight intensity decreases linearly by
-`1 / fadeFrames` per signal frame, returning exactly to inactive brightness
-after `fadeFrames` frames. `Node fade duration` accepts whole numbers from 1
-to 1000 and defaults to **10 frames**. Fade duration changes apply immediately
-using each node's last activation frame. Fading uses signal frames, not canvas
-redraws or elapsed time: pause freezes it, and step advances it once. Playback
-continues after propagation ends until the visible node highlights finish;
-line mode's output-energy tails do not prolong node-mode playback. Node flashes
-never feed back into energy calculations. Clear and restart reset their history.
-
-In **Line highlight**, `Boost weak signal visibility` and connection width are
-available; node fade duration is shown only in Node highlight. Inactive-node
-**brightness** defaults to 5%, adjustable from 0%
-to 100%. `Boost weak signal visibility` defaults on and maps energy to
-`sqrt(energy)` for drawing only. With it off, relative light intensity is
-proportional to energy. Node brightness is
-`base + (1 - base) * displayedEnergy`; connection brightness is displayed
-connection energy. Fills, outlines, labels, arrowheads and port dots all use
-opaque brightness-scaled colors. Every connection that has transmitted energy
-also receives a 1-pixel opaque white centerline and arrowhead, independent of
-brightness. These path markers remain after energy fades and reset on clear or
-reinjection; connections that never transmitted remain hidden. Actual
-energies, default 20% decay, averaging and propagation timing do not change.
-
-Averaging includes dark inputs, so it can dim a signal much more than decay
-alone. For example, one live input among ten produces energy 0.08 after a 20%
-decay. For a processing node with a 5% base, this gives 12.6% relative light
-intensity with boost off, or about 31.9% with boost on. Neither changes alpha.
-
-Connection width can be adjusted from 0.5 to 12 pixels (default 3), and node
-radius from 1 to 24 pixels (default 2). These settings and layout changes affect
-only drawing, not energy, topology or signal timing. The lower pane retains
-selected-cell properties, the complete weight matrix, incoming/outgoing port
-weights and energies, and an all-cells selection list. Closing the main window
-closes both replay and signal windows and stops their timers.
+`Display mode` switches between line and node highlights without restarting.
+In **Node highlight**, connections are hidden and energized nodes flash to
+100%, then fade linearly over the configured 1–1000 signal frames (default 10).
+Repeated activation refreshes a flash; pause freezes fading and step advances
+it. Playback may continue after the simulation has stopped solely to finish
+this display fade. Fade and appearance settings never change signal values or
+activation. Closing the main window closes both replay and signal windows and
+stops their timers.

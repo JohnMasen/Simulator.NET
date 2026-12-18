@@ -84,6 +84,7 @@ public static class GridArchive
         var cells = new Cell[data.Cells.Length];
         var statuses = new GrowthStatusEnum[cells.Length];
         var positions = new HashSet<Point>();
+        var activator = new Core.CellActivators.TimedCellActivator();
         for (int index = 0; index < data.Cells.Length; index++)
         {
             var initial = data.Cells[index];
@@ -103,7 +104,8 @@ public static class GridArchive
             var cell = new Cell
             {
                 ID = initial.Id, Position = initial.Position, GrowthEnergy = initial.Energy,
-                Weights = new WeightsGrid(initial.Weights.ToArray(), initial.WeightColumns), Value = initial.Value, NextValue = initial.NextValue
+                Weights = new WeightsGrid(initial.Weights.ToArray(), initial.WeightColumns), Value = initial.Value, NextValue = initial.NextValue,
+                Activator = activator
             };
             initial.Profile.AddToGrid(grid, cell);
             cells[index] = cell;

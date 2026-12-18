@@ -4,9 +4,10 @@ namespace NuralGridTest.WinUI.Simulation;
 
 internal static class CellGraph
 {
-    public static HashSet<int> FindReachableIds(IEnumerable<Cell> cells, IEnumerable<int> sourceIds)
+    public static HashSet<int> FindReachableIds(IEnumerable<Cell> cells, IEnumerable<int> sourceIds, IReadOnlySet<int> inputIds)
     {
-        var outgoing = cells.SelectMany(receiver => receiver.Inputs.Select(source => (Source: source, Receiver: receiver.ID)))
+        var outgoing = cells.Where(receiver => !inputIds.Contains(receiver.ID))
+            .SelectMany(receiver => receiver.Inputs.Select(source => (Source: source, Receiver: receiver.ID)))
             .GroupBy(edge => edge.Source)
             .ToDictionary(group => group.Key, group => group.Select(edge => edge.Receiver).ToArray());
         var reachable = sourceIds.ToHashSet();

@@ -16,6 +16,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\NuralGridTest.Core\NuralGridTest.Core.csproj" />
+    <Compile Include="..\NuralGridTest.WinUI\Simulation\CellGraph.cs" Link="WinUI\CellGraph.cs" />
+    <Compile Include="..\NuralGridTest.WinUI\Simulation\InputSignalSimulation.cs" Link="WinUI\InputSignalSimulation.cs" />
   </ItemGroup>
 
 </Project>

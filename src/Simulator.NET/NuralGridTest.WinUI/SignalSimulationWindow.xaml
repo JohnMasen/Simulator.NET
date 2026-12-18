@@ -40,7 +40,8 @@
         <StackPanel Grid.Row="1" Spacing="4">
             <TextBlock Text="{x:Bind ViewModel.TopologySummary}" FontWeight="SemiBold" AutomationProperties.AutomationId="SignalTopologySummaryText" />
             <TextBlock Text="{x:Bind ViewModel.SignalSummary, Mode=OneWay}" AutomationProperties.AutomationId="SignalSummaryText" />
-            <TextBlock Text="{x:Bind ViewModel.PropagationSummary, Mode=OneWay}" TextWrapping="Wrap" ToolTipService.ToolTip="Downstream counts include processing and output nodes, not input nodes. Ever energized counts energy at or above 0.000001, not visible brightness. Reachability alone does not guarantee sufficient energy." AutomationProperties.AutomationId="SignalPropagationSummaryText" />
+            <TextBlock Text="{x:Bind ViewModel.PropagationSummary, Mode=OneWay}" TextWrapping="Wrap" ToolTipService.ToolTip="Downstream counts include processing and output nodes, not input nodes. Reachability alone does not guarantee activation or a visible signal." AutomationProperties.AutomationId="SignalPropagationSummaryText" />
+            <InfoBar IsOpen="{x:Bind ViewModel.HasSignalError, Mode=OneWay}" IsClosable="False" Severity="Error" Message="{x:Bind ViewModel.SignalError, Mode=OneWay}" AutomationProperties.AutomationId="SignalErrorBar" />
             <InfoBar IsOpen="{x:Bind ViewModel.HasPropagationWarning, Mode=OneWay}" IsClosable="False" Severity="Warning" Message="{x:Bind ViewModel.PropagationWarning, Mode=OneWay}" AutomationProperties.AutomationId="SignalPropagationWarningBar" />
         </StackPanel>
         <Grid Grid.Row="2" ColumnSpacing="12">
@@ -65,9 +66,20 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
-                                <Slider Header="Energy decay / frame (%)" Minimum="1" Maximum="100" StepFrequency="1" Value="{x:Bind ViewModel.SignalDecayPercent, Mode=TwoWay}" AutomationProperties.AutomationId="SignalDecaySlider" />
-                                <InfoBar IsOpen="{x:Bind ViewModel.HasSignalError, Mode=OneWay}" IsClosable="False" Severity="Error" Message="{x:Bind ViewModel.SignalError, Mode=OneWay}" AutomationProperties.AutomationId="SignalErrorBar" />
-                                <TextBlock Text="Always uses the final growth frame, independently of replay. Each frame averages ALL previous-frame input energies and applies decay. Output display energy flashes to 100% whenever an output receives a signal, then decays when no new signal arrives, without feeding the flash back into propagation. Loops may repeat down to an energy cutoff of 0.000001, independent of display brightness. Core values and weights are not changed." TextWrapping="Wrap" Opacity="0.75" />
+                                <TextBlock Text="Activation parameters" FontWeight="SemiBold" />
+                                <TextBlock Text="Changes take effect only after Inject / restart. All cells share this activation configuration." TextWrapping="Wrap" Opacity="0.75" />
+                                <NumberBox Header="Base voltage" Value="{x:Bind ViewModel.BaseVoltage, Mode=TwoWay}" AutomationProperties.AutomationId="SignalBaseVoltageInput" />
+                                <NumberBox Header="Threshold" Value="{x:Bind ViewModel.Threshold, Mode=TwoWay}" AutomationProperties.AutomationId="SignalThresholdInput" />
+                                <NumberBox Header="Peak voltage" Value="{x:Bind ViewModel.ActivationVoltage, Mode=TwoWay}" AutomationProperties.AutomationId="SignalPeakVoltageInput" />
+                                <NumberBox Header="Activation delay (frames)" Value="{x:Bind ViewModel.ActivationDelay, Mode=TwoWay}" AutomationProperties.AutomationId="SignalActivationDelayInput" />
+                                <CheckBox Content="Enable high threshold" IsChecked="{x:Bind ViewModel.UseHighThreshold, Mode=TwoWay}" AutomationProperties.AutomationId="SignalHighThresholdEnabled" />
+                                <NumberBox Header="High threshold" IsEnabled="{x:Bind ViewModel.UseHighThreshold, Mode=OneWay}" Value="{x:Bind ViewModel.HighThreshold, Mode=TwoWay}" AutomationProperties.AutomationId="SignalHighThresholdInput" />
+                                <NumberBox Header="Rise step / frame" Value="{x:Bind ViewModel.RisePerTick, Mode=TwoWay}" AutomationProperties.AutomationId="SignalRiseStepInput" />
+                                <NumberBox Header="Fall step / frame" Value="{x:Bind ViewModel.FallPerTick, Mode=TwoWay}" AutomationProperties.AutomationId="SignalFallStepInput" />
+                                <NumberBox Header="Recovery step / frame" Value="{x:Bind ViewModel.RestorePerTick, Mode=TwoWay}" AutomationProperties.AutomationId="SignalRecoveryStepInput" />
+                                <NumberBox Header="Over-discharge" Value="{x:Bind ViewModel.OverDischarge, Mode=TwoWay}" AutomationProperties.AutomationId="SignalOverDischargeInput" />
+                                <NumberBox Header="Input duration (frames)" Value="{x:Bind ViewModel.InputDurationFrames, Mode=TwoWay}" AutomationProperties.AutomationId="SignalDurationFramesInput" />
+                                <TextBlock Text="Each synchronous frame uses the previous frame's source outputs and connection weights. A selected external input overrides the weighted sum for that input cell for exactly the configured number of steps. Feedback can oscillate indefinitely; pause or clear it manually." TextWrapping="Wrap" Opacity="0.75" />
                             </StackPanel>
                         </ScrollViewer>
                     </TabViewItem>
@@ -78,14 +90,14 @@
                                     <ComboBoxItem Content="Line highlight" /><ComboBoxItem Content="Node highlight" />
                                 </ComboBox>
                                 <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.UseLineHighlights, Mode=OneWay}">
-                                    <CheckBox Content="Boost weak signal visibility" IsChecked="{x:Bind ViewModel.BoostWeakSignals, Mode=TwoWay}" ToolTipService.ToolTip="Use sqrt(energy) as relative light intensity without changing propagation. Turn off for light intensity proportional to energy. Alpha is always 100%." AutomationProperties.AutomationId="BoostWeakSignalsCheckBox" />
+                                    <CheckBox Content="Boost weak signal visibility" IsChecked="{x:Bind ViewModel.BoostWeakSignals, Mode=TwoWay}" ToolTipService.ToolTip="Use sqrt(intensity) for drawing only. Turn off for proportional brightness. Signal magnitudes are clamped to 0-100% for display; alpha is always 100%." AutomationProperties.AutomationId="BoostWeakSignalsCheckBox" />
                                     <Slider Header="Connection width (0.5-12 px)" Minimum="0.5" Maximum="12" StepFrequency="0.5" Value="{x:Bind ViewModel.ConnectionWidth, Mode=TwoWay}" AutomationProperties.AutomationId="SignalConnectionWidthSlider" />
-                                    <TextBlock Text="Line brightness follows energy. A thin white arrow marks each transmitted path until Clear or restart. Boost defaults on: sqrt(energy), otherwise energy." TextWrapping="Wrap" Opacity="0.75" />
+                                    <TextBlock Text="Line brightness follows clamped signal magnitude. A thin white arrow marks each transmitted path until Clear or restart. Boost defaults on: sqrt(intensity), otherwise intensity." TextWrapping="Wrap" Opacity="0.75" />
                                 </StackPanel>
                                 <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.UseNodeHighlights, Mode=OneWay}">
                                     <NumberBox Header="Node fade duration (1-1000 frames)" Minimum="1" Maximum="1000" SmallChange="1" LargeChange="10" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.NodeHighlightFadeFrames, Mode=TwoWay}" AutomationProperties.AutomationId="SignalNodeFadeFramesInput" />
                                     <InfoBar IsOpen="{x:Bind ViewModel.HasNodeHighlightError, Mode=OneWay}" IsClosable="False" Severity="Error" Message="{x:Bind ViewModel.NodeHighlightError, Mode=OneWay}" AutomationProperties.AutomationId="SignalNodeHighlightErrorBar" />
-                                    <TextBlock Text="Each energized node flashes to 100%, then fades linearly to its inactive brightness over the selected number of signal frames (default 10). New activation restarts the flash. Connections are hidden. Pausing also pauses fading; propagation energy is unchanged." TextWrapping="Wrap" Opacity="0.75" />
+                                    <TextBlock Text="Each energized node flashes to 100%, then fades linearly to its inactive brightness over the selected number of signal frames (default 10). New activation restarts the flash. Connections are hidden. Pausing also pauses fading; simulation values are unchanged." TextWrapping="Wrap" Opacity="0.75" />
                                 </StackPanel>
                                 <Slider Header="Inactive node brightness (%)" Minimum="0" Maximum="100" StepFrequency="1" Value="{x:Bind ViewModel.NodeBaseBrightnessPercent, Mode=TwoWay}" AutomationProperties.AutomationId="SignalBaseBrightnessSlider" />
                                 <Slider Header="Node radius (1-24 px)" Minimum="1" Maximum="24" StepFrequency="1" Value="{x:Bind ViewModel.PointRadius, Mode=TwoWay}" AutomationProperties.AutomationId="SignalPointRadiusSlider" />
@@ -125,13 +137,13 @@
                     <TabView Grid.Column="2" IsAddTabButtonVisible="False" CanDragTabs="False" CanReorderTabs="False">
                         <TabViewItem Header="Input ports" IsClosable="False" AutomationProperties.AutomationId="InputPortsTab">
                             <ListView ItemsSource="{x:Bind ViewModel.SelectedInputPorts, Mode=OneWay}" SelectionMode="None" ItemTemplate="{StaticResource SignalConnectionTemplate}" AutomationProperties.AutomationId="SelectedInputPortsTable">
-                                <ListView.Header><Grid Padding="4" ColumnSpacing="6"><Grid.ColumnDefinitions><ColumnDefinition Width="35" /><ColumnDefinition Width="50" /><ColumnDefinition Width="50" /><ColumnDefinition Width="45" /><ColumnDefinition /><ColumnDefinition Width="65" /></Grid.ColumnDefinitions><TextBlock Text="Port" /><TextBlock Grid.Column="1" Text="From" /><TextBlock Grid.Column="2" Text="To" /><TextBlock Grid.Column="3" Text="W col" /><TextBlock Grid.Column="4" Text="Weight" /><TextBlock Grid.Column="5" Text="Energy" /></Grid></ListView.Header>
+                                <ListView.Header><Grid Padding="4" ColumnSpacing="6"><Grid.ColumnDefinitions><ColumnDefinition Width="35" /><ColumnDefinition Width="50" /><ColumnDefinition Width="50" /><ColumnDefinition Width="45" /><ColumnDefinition /><ColumnDefinition Width="65" /></Grid.ColumnDefinitions><TextBlock Text="Port" /><TextBlock Grid.Column="1" Text="From" /><TextBlock Grid.Column="2" Text="To" /><TextBlock Grid.Column="3" Text="W col" /><TextBlock Grid.Column="4" Text="Weight" /><TextBlock Grid.Column="5" Text="Intensity" /></Grid></ListView.Header>
                                 <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /></Style></ListView.ItemContainerStyle>
                             </ListView>
                         </TabViewItem>
                         <TabViewItem Header="Outgoing" IsClosable="False" AutomationProperties.AutomationId="OutgoingConnectionsTab">
                             <ListView ItemsSource="{x:Bind ViewModel.SelectedOutgoingConnections, Mode=OneWay}" SelectionMode="None" ItemTemplate="{StaticResource SignalConnectionTemplate}" AutomationProperties.AutomationId="SelectedOutgoingConnectionsTable">
-                                <ListView.Header><Grid Padding="4" ColumnSpacing="6"><Grid.ColumnDefinitions><ColumnDefinition Width="35" /><ColumnDefinition Width="50" /><ColumnDefinition Width="50" /><ColumnDefinition Width="45" /><ColumnDefinition /><ColumnDefinition Width="65" /></Grid.ColumnDefinitions><TextBlock Text="Port" /><TextBlock Grid.Column="1" Text="From" /><TextBlock Grid.Column="2" Text="To" /><TextBlock Grid.Column="3" Text="W col" /><TextBlock Grid.Column="4" Text="Weight" /><TextBlock Grid.Column="5" Text="Energy" /></Grid></ListView.Header>
+                                <ListView.Header><Grid Padding="4" ColumnSpacing="6"><Grid.ColumnDefinitions><ColumnDefinition Width="35" /><ColumnDefinition Width="50" /><ColumnDefinition Width="50" /><ColumnDefinition Width="45" /><ColumnDefinition /><ColumnDefinition Width="65" /></Grid.ColumnDefinitions><TextBlock Text="Port" /><TextBlock Grid.Column="1" Text="From" /><TextBlock Grid.Column="2" Text="To" /><TextBlock Grid.Column="3" Text="W col" /><TextBlock Grid.Column="4" Text="Weight" /><TextBlock Grid.Column="5" Text="Intensity" /></Grid></ListView.Header>
                                 <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /></Style></ListView.ItemContainerStyle>
                             </ListView>
                         </TabViewItem>

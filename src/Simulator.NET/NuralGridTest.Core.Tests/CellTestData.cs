@@ -53,6 +53,7 @@ internal sealed class CellTestData
             ID = id,
             Position = new Point(x, y),
             Weights = new WeightsGrid(WeightValues, 3),
+            Activator = new CellActivators.TimedCellActivator(),
             GrowthEnergy = DefaultEnergy
         };
     }

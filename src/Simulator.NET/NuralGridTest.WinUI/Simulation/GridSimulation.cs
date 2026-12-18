@@ -105,11 +105,13 @@ public sealed class GridSimulation
     {
         var settings = Settings ?? throw new InvalidOperationException("Initialize the grid before resetting it.");
         var matrix = settings.InitialWeights ?? throw new InvalidOperationException("The initial weight matrix is missing.");
+        var activator = new Core.CellActivators.TimedCellActivator();
         cells = initialCells.Select((initial, index) => new Cell
         {
             ID = index + 1,
             Position = initial.Position,
             Weights = new WeightsGrid(initial.Weights.ToArray(), matrix.Columns),
+            Activator = activator,
             GrowthEnergy = initial.Profile.Role == CellRole.Input ? 0 : settings.GrowthEnergy
         }).ToArray();
         profiles = cells.ToDictionary(cell => cell.ID, cell => initialCells[cell.ID - 1].Profile);

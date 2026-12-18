@@ -38,11 +38,13 @@ public sealed class SimulationReplay
 
     public void Reset()
     {
+        var activator = new Core.CellActivators.TimedCellActivator();
         cells = recording.InitialCells.Select(initial => new Cell
         {
             ID = initial.Id,
             Position = initial.Position,
             Weights = new WeightsGrid(initial.Weights.ToArray(), initial.WeightColumns),
+            Activator = activator,
             GrowthEnergy = initial.Energy,
             Value = initial.Value,
             NextValue = initial.NextValue

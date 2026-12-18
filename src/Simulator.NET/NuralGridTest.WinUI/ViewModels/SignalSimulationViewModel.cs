@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NuralGridTest.Core.CellActivators;
 using NuralGridTest.WinUI.Simulation;
 
 namespace NuralGridTest.WinUI.ViewModels;
@@ -9,7 +10,17 @@ public sealed class SignalSimulationViewModel : ObservableObject
 {
     private readonly ReplayViewModel inspection;
     private bool isRunning;
-    private double signalDecayPercent = 20;
+    private double baseVoltage = -0.2;
+    private double threshold = 0.4;
+    private double activationVoltage = 1.2;
+    private double activationDelay = 3;
+    private bool useHighThreshold = true;
+    private double highThreshold = 0.7;
+    private double risePerTick = 0.5;
+    private double fallPerTick = 0.5;
+    private double restorePerTick = 0.1;
+    private double overDischarge = 0.1;
+    private double inputDurationFrames = 3;
     private double nodeBaseBrightnessPercent = 5;
     private bool boostWeakSignals = true;
     private double connectionWidth = 3;
@@ -87,10 +98,10 @@ public sealed class SignalSimulationViewModel : ObservableObject
     public string SignalRunButtonText => IsRunning ? "Pause signal" : "Play signal";
     public string TopologySummary => $"Final growth frame {Simulation.Steps}/{Simulation.TotalSteps} | Cells {Cells.Count} | Connections {Simulation.ConnectionCount}";
     public string SignalInputHint => SignalInputs.Count == 0 ? "This recording has no input nodes."
-        : $"This final network has {SignalInputs.Count} input nodes. Select one or more below; scroll to see all inputs. Numbers are labels only; selected inputs start at 100% visual energy.";
+        : $"This final network has {SignalInputs.Count} input nodes. Select one or more below; scroll to see all inputs. Selected values are external inputs, applied for the configured number of frames after restart.";
     public string SignalSummary => !Signals.HasInjection ? "No input injected."
-        : $"Signal frame {Signals.Frame} | Propagating nodes {Signals.NodeBrightness.Count} | Active ports {Signals.ConnectionBrightness.Count} | Output highlights {Signals.OutputHighlights.Count}"
-        + (IsRunning ? " | Playing" : !CanAdvanceSignal ? " | Energy exhausted"
+        : $"Signal frame {Signals.Frame} | Lit nodes {Signals.NodeBrightness.Count} | Active ports {Signals.ConnectionBrightness.Count} | Output highlights {Signals.OutputHighlights.Count}"
+        + (IsRunning ? " | Playing" : !CanAdvanceSignal ? " | Simulation stopped"
             : UseNodeHighlights && !Signals.HasPropagationEnergy ? " | Node highlights fading"
             : Signals.Frame == 0 ? " | Injected - step or play to transmit" : " | Paused");
     private IEnumerable<int> DownstreamIds => Simulation.Grid.ProcessingCells.Concat(Simulation.Grid.OutputCells).Select(cell => cell.ID);
@@ -116,28 +127,30 @@ public sealed class SignalSimulationViewModel : ObservableObject
                 messages.Add($"{unreachable} processing/output nodes have no directed path from the injected inputs and will stay dark.");
             int neverEnergized = ReachableDownstreamCount - EnergizedDownstreamCount;
             if (!Signals.CanStep && neverEnergized > 0)
-                messages.Add($"Energy exhausted before {neverEnergized} reachable nodes reached the energy cutoff. Dark input ports count as zero in the average.");
+                messages.Add($"Simulation stopped before {neverEnergized} reachable nodes produced a visible signal. Reachability does not guarantee activation.");
             return string.Join(" ", messages);
         }
     }
     public bool HasPropagationWarning => PropagationWarning.Length > 0;
-    public string SelectionSummary => SelectedCell is not { } selected ? "Select a node to inspect its energy, weights and ports."
-        : $"Cell #{selected.Id} | {selected.RoleText} at {selected.PositionText} | Display intensity {GetNodeDisplayIntensity(selected.Id):P4} | Propagation energy {Signals.GetNodeBrightness(selected.Id):P4}";
+    public string SelectionSummary => SelectedCell is not { } selected ? "Select a node to inspect its signal, weights and ports."
+        : $"Cell #{selected.Id} | {selected.RoleText} at {selected.PositionText} | Display intensity {GetNodeDisplayIntensity(selected.Id):P4} | Signal intensity {Signals.GetNodeBrightness(selected.Id):P4}";
     public string SignalError
     {
         get => signalError;
         private set { if (SetProperty(ref signalError, value)) OnPropertyChanged(nameof(HasSignalError)); }
     }
     public bool HasSignalError => SignalError.Length > 0;
-    public double SignalDecayPercent
-    {
-        get => signalDecayPercent;
-        set
-        {
-            if (!double.IsFinite(value) || value < 1 || value > 100) throw new ArgumentOutOfRangeException(nameof(value));
-            SetProperty(ref signalDecayPercent, value);
-        }
-    }
+    public double BaseVoltage { get => baseVoltage; set => SetProperty(ref baseVoltage, value); }
+    public double Threshold { get => threshold; set => SetProperty(ref threshold, value); }
+    public double ActivationVoltage { get => activationVoltage; set => SetProperty(ref activationVoltage, value); }
+    public double ActivationDelay { get => activationDelay; set => SetProperty(ref activationDelay, value); }
+    public bool UseHighThreshold { get => useHighThreshold; set => SetProperty(ref useHighThreshold, value); }
+    public double HighThreshold { get => highThreshold; set => SetProperty(ref highThreshold, value); }
+    public double RisePerTick { get => risePerTick; set => SetProperty(ref risePerTick, value); }
+    public double FallPerTick { get => fallPerTick; set => SetProperty(ref fallPerTick, value); }
+    public double RestorePerTick { get => restorePerTick; set => SetProperty(ref restorePerTick, value); }
+    public double OverDischarge { get => overDischarge; set => SetProperty(ref overDischarge, value); }
+    public double InputDurationFrames { get => inputDurationFrames; set => SetProperty(ref inputDurationFrames, value); }
     public double NodeBaseBrightnessPercent
     {
         get => nodeBaseBrightnessPercent;
@@ -237,8 +250,8 @@ public sealed class SignalSimulationViewModel : ObservableObject
             }
         }
     }
-    private bool CanAdvanceSignal => UseNodeHighlights
-        ? Signals.HasPropagationEnergy || Signals.HasNodeHighlights((int)NodeHighlightFadeFrames) : Signals.CanStep;
+    private bool CanAdvanceSignal => Signals.CanStep ||
+        (UseNodeHighlights && Signals.HasNodeHighlights((int)NodeHighlightFadeFrames));
     public int RenderVersion { get => renderVersion; private set => SetProperty(ref renderVersion, value); }
 
     public void Tick() { if (IsRunning) AdvanceSignal(); }
@@ -247,21 +260,61 @@ public sealed class SignalSimulationViewModel : ObservableObject
     private void InjectSignals()
     {
         Pause();
-        var selected = SignalInputs.Where(input => input.IsSelected).ToArray();
-        if (selected.Length == 0 || selected.Any(input => !double.IsFinite(input.Value)))
+        try
         {
-            SignalError = selected.Length == 0 ? "Select at least one input node." : "Every selected input must have a finite numeric value.";
-            return;
+            var selected = SignalInputs.Where(input => input.IsSelected).ToArray();
+            if (selected.Length == 0) throw new ArgumentException("Select at least one input node.");
+            if (selected.Any(input => !double.IsFinite(input.Value) || Math.Abs(input.Value) > float.MaxValue))
+                throw new ArgumentException("Every selected input must be finite and within the float range.");
+
+            var activator = new TimedCellActivator(
+                baseVoltage: ToFloat(BaseVoltage, "Base voltage"),
+                threshold: ToFloat(Threshold, "Threshold"),
+                activationVoltage: ToFloat(ActivationVoltage, "Peak voltage"),
+                activationDelay: ToWholeNumber(ActivationDelay, "Activation delay", 0),
+                highThreshold: UseHighThreshold ? ToFloat(HighThreshold, "High threshold") : null,
+                risePerTick: ToFloat(RisePerTick, "Rise step"),
+                fallPerTick: ToFloat(FallPerTick, "Fall step"),
+                restorePerTick: ToFloat(RestorePerTick, "Recovery step"),
+                overDischarge: ToFloat(OverDischarge, "Over-discharge"));
+            int duration = ToWholeNumber(InputDurationFrames, "Input duration", 1);
+            Signals.Inject(Simulation.Grid, selected.ToDictionary(input => input.CellId, input => input.Value), duration, activator);
+            SignalError = string.Empty;
         }
-        SignalError = string.Empty;
-        Signals.Inject(Simulation.Grid, selected.ToDictionary(input => input.CellId, input => input.Value));
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or ArithmeticException)
+        {
+            SignalError = ex.Message;
+        }
         RefreshSignals();
+    }
+
+    private static float ToFloat(double value, string name)
+    {
+        if (!double.IsFinite(value) || Math.Abs(value) > float.MaxValue)
+            throw new ArgumentException($"{name} must be finite and within the float range.");
+        return (float)value;
+    }
+
+    private static int ToWholeNumber(double value, string name, int minimum)
+    {
+        if (!double.IsFinite(value) || value < minimum || value > int.MaxValue || value != Math.Truncate(value))
+            throw new ArgumentException($"{name} must be a whole number from {minimum} to {int.MaxValue}.");
+        return (int)value;
     }
 
     private void AdvanceSignal()
     {
-        Signals.Step(SignalDecayPercent, UseNodeHighlights ? (int)NodeHighlightFadeFrames : 0);
-        if (!CanAdvanceSignal) IsRunning = false;
+        try
+        {
+            Signals.Step(UseNodeHighlights ? (int)NodeHighlightFadeFrames : 0);
+            SignalError = string.Empty;
+            if (!CanAdvanceSignal) Pause();
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or ArithmeticException)
+        {
+            Pause();
+            SignalError = ex.Message;
+        }
         RefreshSignals();
     }
 
@@ -279,8 +332,11 @@ public sealed class SignalSimulationViewModel : ObservableObject
         SelectedProperties = SelectedCell is not { } selected ? [] :
         [
             new("Display intensity", GetNodeDisplayIntensity(selected.Id).ToString("P4")),
-            new("Propagation energy", Signals.GetNodeBrightness(selected.Id).ToString("P4")),
-            new("Visual signal frame", Signals.Frame.ToString()),
+            new("Signal intensity", Signals.GetNodeBrightness(selected.Id).ToString("P4")),
+            new("Signal value", Signals.GetNodeValue(selected.Id).ToString("G9")),
+            new("Activation state", Signals.GetActivationContext(selected.Id)?.State.ToString() ?? "External input"),
+            new("Activation voltage", Signals.GetActivationContext(selected.Id)?.Voltage.ToString("G9") ?? "N/A"),
+            new("Signal frame", Signals.Frame.ToString()),
             new("Reachable from injected inputs", !Signals.HasInjection ? "Not injected" : Signals.ReachableNodeIds.Contains(selected.Id) ? "Yes" : "No"),
             new("Ever energized", !Signals.HasInjection ? "Not injected" : Signals.EverEnergizedNodeIds.Contains(selected.Id) ? "Yes" : "No"),
             .. inspection.SelectedProperties
